@@ -440,6 +440,9 @@ Non-scope: designing or approving that future exception.
 
 ### P4R-11 · Optional independent AI review
 
+Status: in progress; bounded design and acceptance evidence in
+`docs/design/p4r-11-independent-ai-review.md`.
+
 Tier: Fable / Sol policy + Opus / Terra implementation
 
 Depends: P4R-10
