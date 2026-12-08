@@ -194,7 +194,7 @@ export async function init(options: InitOptions, deps: InitDeps): Promise<InitRe
         throw invalidInputError(
           'FRAMEWORK_PIN_UPDATE_OUT_OF_SCOPE',
           'This project is already pinned to a different Crucible release.',
-          'Start the separately reviewed framework maintenance workflow; init never updates a pin.',
+          'Run `.crucible/bin/crucible framework update` as a separate maintenance PR; init never updates a pin.',
         );
       }
       resolveFrameworkEntrypoint(root);

@@ -152,3 +152,30 @@ referenced by other workflows in that repository; this template does not narrow
 GitHub's secret scope. Administrators must prevent candidate-controlled
 workflows outside this template from receiving the review key. Do not treat an
 unrestricted repository secret as proof of isolation across the whole CI setup.
+
+## Framework maintenance transitions
+
+Updating Crucible changes the judge, so it never rides along with a product
+change. From the repository root, with a clean tracked tree, a person at an
+interactive terminal runs the currently pinned launcher:
+
+```bash
+.crucible/bin/crucible framework update --from <packaged-release-dir> --release <x.y.z> --sha256 <package-hash>
+```
+
+The accepted framework validates the packaged release against the exact release
+and hash you typed, renders every managed-path change with full SHA-256 values
+plus the lock diff, and stages nothing until you type the target release back.
+It writes only `.crucible/framework.lock.json`, `.crucible/framework/**`, and
+`.crucible/bin/**`, rolls back on any failure, and never commits or creates an
+OpenSpec change. There is no `--yes` and no agent skill for it.
+
+Commit the result alone. The required `Crucible deterministic verify` check,
+running B's verifier, recomputes the managed bytes for H's pin without executing
+H. A transition mixed with any other path, managed bytes without a pin change,
+or bytes that are not exactly the packaged release are red with stable codes.
+A well-formed transition is also red, with `FRAMEWORK_MAINTENANCE_HUMAN_GATE`:
+the new framework cannot authorize itself, so merging requires an explicit
+bypass by a human who holds that authority on the organization ruleset (or App)
+root. Later PRs are then judged by the new pin from B. See the
+[P4R-12 design](design/p4r-12-framework-maintenance.md).

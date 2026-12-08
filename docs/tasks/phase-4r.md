@@ -1,8 +1,8 @@
 # Tasks — Phase 4R Reset
 
 > **Status: ratified 2026-08-24.** P4R-00 and P4R-01 establish the design and
-> historical reset boundary. P4R-00 through P4R-11 are implemented;
-> P4R-12 through P4R-14 remain and execute strictly in dependency order.
+> historical reset boundary. P4R-00 through P4R-12 are implemented;
+> P4R-13 and P4R-14 remain and execute strictly in dependency order.
 > Test-first and commit-at-every-green-step remain law.
 
 Each task is one focused session unless its own delivery protocol explicitly
@@ -467,6 +467,10 @@ Acceptance:
 Non-scope: provider marketplace, model routing, automated ratchets.
 
 ### P4R-12 · Separate framework maintenance workflow
+
+Status: implemented; bounded design and acceptance evidence in
+`docs/design/p4r-12-framework-maintenance.md`
+(`core/test/p4r-12-framework-maintenance.test.ts`).
 
 Tier: Fable / Sol root-of-trust contract + Opus / Terra implementation
 

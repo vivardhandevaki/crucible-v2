@@ -127,19 +127,43 @@ export function installFrameworkDistribution(
     cpSync(options.source, staging, { recursive: true });
     replaceDirectory(staging, destination);
     writeFileSync(join(options.root, FRAMEWORK_PIN_RELPATH), serializeFrameworkPin(pin), 'utf8');
-    const bin = join(options.root, FRAMEWORK_BIN_RELPATH);
-    mkdirSync(dirname(bin), { recursive: true });
-    writeFileSync(join(dirname(bin), 'package.json'), '{"type":"module"}\n', 'utf8');
-    writeFileSync(bin, launcherSource(), 'utf8');
-    chmodSync(bin, 0o755);
-    const reviewBin = join(dirname(bin), 'ci-ai-review');
-    writeFileSync(reviewBin, launcherSource('ai-review.mjs'), 'utf8');
-    chmodSync(reviewBin, 0o755);
+    for (const [relpath, launcher] of Object.entries(frameworkLauncherFiles())) {
+      const path = join(options.root, relpath);
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, launcher.text, 'utf8');
+      if (launcher.executable) chmodSync(path, 0o755);
+    }
     return { pin };
   } catch (error) {
     if (existsSync(staging)) rmSync(staging, { recursive: true, force: true });
     throw error;
   }
+}
+
+export const FRAMEWORK_BIN_DIR_RELPATH = '.crucible/bin';
+
+export interface FrameworkLauncherFile {
+  text: string;
+  executable: boolean;
+}
+
+/**
+ * The exact launcher bytes this framework stages beside a pinned package. They
+ * are a pure function of the running framework, so B's CI can recompute what a
+ * maintenance transaction staged in H without executing H.
+ */
+export function frameworkLauncherFiles(): Record<string, FrameworkLauncherFile> {
+  return {
+    [`${FRAMEWORK_BIN_DIR_RELPATH}/ci-ai-review`]: {
+      text: launcherSource('ai-review.mjs'),
+      executable: true,
+    },
+    [FRAMEWORK_BIN_RELPATH]: { text: launcherSource(), executable: true },
+    [`${FRAMEWORK_BIN_DIR_RELPATH}/package.json`]: {
+      text: '{"type":"module"}\n',
+      executable: false,
+    },
+  };
 }
 
 /** Resolve and validate the only executable a governed consumer may use. */

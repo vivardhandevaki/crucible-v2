@@ -96,10 +96,14 @@ function snapshot(root: string): Record<string, string> {
 }
 
 function changedPaths(root: string): string[] {
-  return git(root, 'status', '--porcelain=v1', '--untracked-files=all')
-    .split('\n')
+  // Untrimmed -z output: a leading status space is part of each entry.
+  return execFileSync('git', ['status', '--porcelain=v1', '-z', '--untracked-files=all'], {
+    cwd: root,
+    encoding: 'utf8',
+  })
+    .split('\0')
     .filter(Boolean)
-    .map((line) => line.slice(3));
+    .map((entry) => entry.slice(3));
 }
 
 async function expectCode(promise: Promise<unknown> | (() => unknown), code: string) {
