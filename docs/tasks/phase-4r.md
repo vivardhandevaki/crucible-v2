@@ -1,8 +1,8 @@
 # Tasks — Phase 4R Reset
 
 > **Status: ratified 2026-08-24.** P4R-00 and P4R-01 establish the design and
-> historical reset boundary. P4R-00 through P4R-12 are implemented;
-> P4R-13 and P4R-14 remain and execute strictly in dependency order.
+> historical reset boundary. P4R-00 through P4R-13 are implemented;
+> P4R-14 remains.
 > Test-first and commit-at-every-green-step remain law.
 
 Each task is one focused session unless its own delivery protocol explicitly
@@ -523,6 +523,17 @@ Acceptance:
 - the exact command is recorded as a release blocker.
 
 Non-scope: Java/JUnit and AI-review-required mode.
+
+Status: implemented (`core/test/p4r-13-generic-consumer.test.ts`; exact
+release-blocker command `npm run test:release-blockers`, recorded in
+`docs/release-blockers.md`). The consumer exposed and fixed four lifecycle
+defects: `init` refused a generic project even after the explicit `adapter add`
+its own hint prescribed (now honored, with a required `--unit-command`); the
+packaged OpenSpec runtime crashed on load and read the consumer's
+`package.json`, so packaged `archive` had never worked; OpenSpec telemetry ran
+and its first-run notice corrupted the `--json` validate verdict on fresh
+machines; and `propose` gave an absent change no scaffold. The derived
+`state.yaml` cache is now gitignored.
 
 ### P4R-14 · Spring/JUnit consumer and UX exit
 

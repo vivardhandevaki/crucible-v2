@@ -184,7 +184,7 @@ function validateBundle(changeDir: string): void {
 function nextCommand(phase: StatusPhase, change: string): string {
   switch (phase) {
     case 'absent':
-      return `crucible propose ${change} "<intent>"`;
+      return `crucible propose ${change}`;
     case 'proposed':
       return `crucible approve ${change}`;
     case 'approval-void':

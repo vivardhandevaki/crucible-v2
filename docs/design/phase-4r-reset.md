@@ -227,6 +227,15 @@ silently replaces the judge. Rationale: the project-local package makes the
 ordinary Java consumer lifecycle independent of ambient Node tooling while
 keeping framework upgrades outside ordinary initialization.
 
+*P4R-13 amendment:* a generic project with no first-party build file first
+pins a certified adapter with `crucible adapter add`; `init` then configures
+that single explicit pin and requires the human to state `--unit-command`
+(no convention exists to guess). The packaged OpenSpec runtime resolves
+`import.meta.url` and its own version inside the release, never beside the
+consumer, and every OpenSpec child runs with telemetry disabled so the judge is
+offline and its JSON output uncorrupted. Rationale: the first real-Git generic
+consumer could not initialize or archive from packaged bytes without them.
+
 Framework core never imports a test framework.  Adapters remain separate JSON
 executables.  The P4 Maven/Gradle dependency-backed discovery fix may be ported
 only through the java-junit task's focused conformance, failure, no-test-
