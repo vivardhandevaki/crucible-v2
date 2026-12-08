@@ -16,7 +16,7 @@ import type { ResolveFn, TargetResolution } from '../lint/traceability.js';
 import type { Oracle } from '../artifacts/oracles.js';
 import type { OracleResult } from '../adapters/types.js';
 import { sealBundle, serializeApproval } from '../artifacts/approval.js';
-import { verifyReportSchema, type CheckResult } from '../verifyx/report.js';
+import { verifyReportSchema } from '../verifyx/report.js';
 import { loadEnforcementConfig, type EnforcementConfig } from '../config/enforcement.js';
 import { verify, type DiffFacts, type VerifyDeps } from './verify.js';
 

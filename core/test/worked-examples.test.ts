@@ -172,7 +172,7 @@ const RISK_PATH = facts(['src/app/auth/login.ts'], 20); // risk-glob match → c
 
 // ─── The real adversarial reviewer edge (a canned PASS verdict, real evaluator) ─
 //
-// verify takes the reviewer as one injected edge. We run the REAL `commands/review`
+// The historical reviewer is evaluated separately from verify. We run the REAL `commands/review`
 // flow — fresh-context session, caller-minted verdict path, the P2-09 fail-closed
 // evaluator — with a FakeSubstrate that writes a well-formed pass verdict to the
 // exact path the work order names. The verdict must pin THIS repo's rubric hash
@@ -242,12 +242,19 @@ function doImplement(change: string, substrate: AgentSubstrate) {
   return implement({ root: scratch, change, model: MODEL }, { substrate, resolve, run, now });
 }
 
-/** Authoritative verify: real adapter + enforcement config + diff facts + reviewer. */
-function doVerify(change: string, diffFacts: () => DiffFacts, extra: Partial<VerifyDeps> = {}) {
+/** Deterministic verify plus separately checked historical reviewer evidence. */
+async function doVerify(
+  change: string,
+  diffFacts: () => DiffFacts,
+  extra: Partial<VerifyDeps> = {},
+) {
   const { resolve, run } = adapterDeps(scratch);
+  // Historical Phase 2 reviewer evidence is checked separately from verify.
+  const reviewed = await reviewEdge(scratch, change)();
+  expect(reviewed.check.status).toBe('pass');
   return verify(
     { root: scratch, change, config: loadEnforcementConfig(scratch) },
-    { resolve, run, diffFacts, review: reviewEdge(scratch, change), ...extra },
+    { resolve, run, diffFacts, ...extra },
   );
 }
 
@@ -290,8 +297,8 @@ describe.skipIf(process.env['CRUCIBLE_REAL_SUBSTRATE'] === '1')(
       expect(report.tier?.facts.risk_matches).toEqual([]);
       // The mechanical proof of "auto-merge": routing is auto for a green standard tier.
       expect(report.routing?.decision).toBe('auto');
-      // The adversarial reviewer passed (real evaluator, real rubric pin).
-      expect(report.checks.find((c) => c.name === 'review')?.status).toBe('pass');
+      // Reviewer evidence was checked separately; it cannot alter this report.
+      expect(report.checks.some((c) => c.name === 'review')).toBe(false);
       expect(report.checks.every((c) => c.status === 'pass')).toBe(true);
     });
   },

@@ -19,6 +19,8 @@ export const JAVA_JUNIT_CI_TEMPLATE_FILE = CI_TEMPLATE_FILE;
 
 /** Organization/enterprise ruleset workflow; install only in a separately trusted repo. */
 export const REQUIRED_CI_TEMPLATE_FILE = 'crucible-required.yml';
+/** Optional separate workflow; never installed as local merge authority. */
+export const AI_REVIEW_CI_TEMPLATE_FILE = 'crucible-ai-review.yml';
 
 // src/index.ts (or dist/index.js) → workspace root, where crucible.yml lives.
 const moduleDir = dirname(fileURLToPath(import.meta.url));
@@ -34,6 +36,7 @@ export const JAVA_JUNIT_CI_TEMPLATE_PATH = CI_TEMPLATE_PATH;
 
 /** Absolute path to the separately trusted required-workflow template. */
 export const REQUIRED_CI_TEMPLATE_PATH = join(workspaceRoot, REQUIRED_CI_TEMPLATE_FILE);
+export const AI_REVIEW_CI_TEMPLATE_PATH = join(workspaceRoot, AI_REVIEW_CI_TEMPLATE_FILE);
 
 /** Select the shipped workflow from the enforcement adapter, never convenience config. */
 export function ciTemplatePathForAdapter(adapter: string): string {

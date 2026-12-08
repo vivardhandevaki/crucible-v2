@@ -113,6 +113,14 @@ describe('P4R-11 independent review acceptance', () => {
     ],
     ['inconsistent', (r) => verdict(r, { verdict: 'fail' })],
     ['valid block', (r) => verdict(r, { verdict: 'fail', findings: [block] })],
+    [
+      'invalid evidence line',
+      (r) =>
+        verdict(r, {
+          verdict: 'pass',
+          findings: [{ ...block, severity: 'advise', evidence: { ...block.evidence, line: -1 } }],
+        }),
+    ],
   ];
   it.each(cases)('required rejects %s; advisory never blocks', async (_name, response) => {
     for (const mode of ['required', 'advisory']) {

@@ -16,7 +16,9 @@ describe('P4R-11 isolated review workflow', () => {
     expect(workflow.jobs.review.if).toContain("needs.policy.outputs.mode != 'off'");
     expect(workflow.jobs.review.needs).toBe('policy');
     expect(workflow.jobs.review['runs-on']).toBe('ubuntu-24.04');
-    expect(text).not.toContain('continue-on-error');
+    expect(workflow.jobs.review['continue-on-error']).toBe(
+      "${{ needs.policy.outputs.mode == 'advisory' }}",
+    );
     expect(text).not.toContain('pull_request_target');
     expect(text).not.toContain('download-artifact');
     const steps = workflow.jobs.review.steps;

@@ -260,6 +260,12 @@ async function doVerify() {
 
 async function doCiVerify(substrate: AgentSubstrate, base = 'target/main', head = 'feature/head') {
   const adapter = loadPinnedAdapterClient(scratch);
+  // Preserve historical reviewer coverage independently of deterministic verify.
+  const reviewed = await review(
+    { root: scratch, change: CHANGE, model: REAL_MODEL, base, head },
+    { substrate, now },
+  );
+  expect(reviewed.check.status).toBe('pass');
   return verify(
     {
       root: scratch,
@@ -273,13 +279,6 @@ async function doCiVerify(substrate: AgentSubstrate, base = 'target/main', head 
         touchedPaths: [APP_REL, TEST_REL, join(CHANGE_REL, 'proposal.md')],
         diffLines: 40,
       }),
-      review: async () => {
-        const result = await review(
-          { root: scratch, change: CHANGE, model: REAL_MODEL, base, head },
-          { substrate, now },
-        );
-        return { check: result.check, review: result.review };
-      },
     },
   );
 }
@@ -328,7 +327,6 @@ describe.skipIf(REAL)('P3-08 Spring Boot loop (FakeSubstrate in CI)', () => {
         'traceability',
         'diff-cap',
         'oracles',
-        'review',
         'approval',
       ]);
       expect(ci.checks.every((check) => check.status === 'pass')).toBe(true);

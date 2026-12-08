@@ -8,7 +8,6 @@ import type { ResolveFn, TargetResolution } from '../lint/traceability.js';
 import type { Oracle } from '../artifacts/oracles.js';
 import type { OracleResult } from '../adapters/types.js';
 import { sealBundle, serializeApproval } from '../artifacts/approval.js';
-import type { CheckResult, ReviewReport } from '../verifyx/report.js';
 import { why, renderWhy, type WhyDeps } from './why.js';
 
 // P2-16: `crucible why <id>` walks a verify failure back to its source
@@ -206,29 +205,16 @@ describe('why — reviewer findings (rubric class)', () => {
     expect(rendered).toContain(join('.crucible', 'rubric.yaml'));
   });
 
-  it('shows evidence + remediation when the last review blocked on the line', async () => {
-    const reviewCheck: CheckResult = {
-      name: 'review',
-      status: 'fail',
-      findings: [
-        {
-          check: 'review',
-          id: 'R-001',
-          message:
-            'the assertion passes regardless of behavior — src/greeting.ts:7; fix: assert the actual output',
-        },
-      ],
+  it('does not import a historical reviewer finding into deterministic why', async () => {
+    const historic = {
+      ...deps(),
+      review: () => {
+        throw new Error('historical review must not run');
+      },
     };
-    const reviewReport: ReviewReport = { rubric_hash: 'deadbeef', observations: [] };
-    const trace = await why(
-      { root: scratch, change: CHANGE, id: 'R-001' },
-      deps({ review: () => Promise.resolve({ check: reviewCheck, review: reviewReport }) }),
-    );
+    const trace = await why({ root: scratch, change: CHANGE, id: 'R-001' }, historic);
     expect(trace.kind).toBe('rubric');
-    expect(trace.status).toBe('fail');
-    const rendered = renderWhy(trace);
-    expect(rendered).toContain('src/greeting.ts:7');
-    expect(rendered.toLowerCase()).toContain('fix:');
+    expect(trace.status).toBe('pass');
   });
 });
 

@@ -95,6 +95,8 @@ export function packageFrameworkDistribution(
   const staging = mkdtempSync(join(dirname(options.output), '.crucible-framework-package-'));
   try {
     cpSync(builtEntrypoint, join(staging, FRAMEWORK_ENTRYPOINT));
+    // A separate CI process owns optional model transport; the CLI never runs it.
+    copyIfPresent(join(options.source, 'ai-review.mjs'), join(staging, 'ai-review.mjs'));
     copyIfPresent(join(options.source, 'assets'), join(staging, 'assets'));
     copyIfPresent(join(options.source, 'adapters'), join(staging, 'adapters'));
     cpSync(openspec, join(staging, FRAMEWORK_OPENSPEC));
@@ -130,6 +132,9 @@ export function installFrameworkDistribution(
     writeFileSync(join(dirname(bin), 'package.json'), '{"type":"module"}\n', 'utf8');
     writeFileSync(bin, launcherSource(), 'utf8');
     chmodSync(bin, 0o755);
+    const reviewBin = join(dirname(bin), 'ci-ai-review');
+    writeFileSync(reviewBin, launcherSource('ai-review.mjs'), 'utf8');
+    chmodSync(reviewBin, 0o755);
     return { pin };
   } catch (error) {
     if (existsSync(staging)) rmSync(staging, { recursive: true, force: true });
@@ -302,7 +307,7 @@ function isExactRelease(value: string): boolean {
   return /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(value);
 }
 
-function launcherSource(): string {
+function launcherSource(entrypoint: string = FRAMEWORK_ENTRYPOINT): string {
   // Kept self-contained so it can reject a bad package *before* importing it.
   return `#!/usr/bin/env node
 import { createHash } from 'node:crypto';
@@ -326,7 +331,7 @@ try {
   const hash = createHash('sha256');
   for (const path of files) { hash.update('crucible-framework-v1\\0'); hash.update(path); hash.update('\\0'); hash.update(readFileSync(join(packageRoot, path))); hash.update('\\0'); }
   if (hash.digest('hex') !== pin.content_hash) throw new Error('local framework bytes have drifted');
-  const entrypoint = join(packageRoot, '${FRAMEWORK_ENTRYPOINT}');
+  const entrypoint = join(packageRoot, '${entrypoint}');
   if (!existsSync(entrypoint)) throw new Error('pinned framework entrypoint is unreachable');
   const result = spawnSync(process.execPath, [entrypoint, ...process.argv.slice(2)], { cwd: root, stdio: 'inherit' });
   process.exitCode = result.status ?? 3;

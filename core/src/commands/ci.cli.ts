@@ -4,6 +4,7 @@ import type { Command } from 'commander';
 import { establishCiTrustPartition } from '../ci/trust.js';
 import { CheckFailure, invalidInputError } from '../util/errors.js';
 import { runLiveCiVerification } from './ci-verify.js';
+import { readBaseReviewPolicy } from '../ci/independent-review.js';
 
 interface CiVerifyCliOptions {
   event: 'pull_request' | 'merge_group';
@@ -21,6 +22,14 @@ interface CiVerifyCliOptions {
 /** Internal transport command invoked by a separately trusted workflow from checkout B. */
 export function registerCi(program: Command): void {
   const ci = program.command('ci').description('Trusted CI transport commands');
+  ci.command('review-policy')
+    .description(
+      'Report exact checked-out base review mode without accessing a credential or model',
+    )
+    .action(() => {
+      const mode = readBaseReviewPolicy(resolve(process.cwd()))?.mode ?? 'off';
+      process.stdout.write(JSON.stringify({ mode }) + '\n');
+    });
   ci.command('verify')
     .description('Verify exact candidate H using trust inputs from exact base B')
     .requiredOption('--event <event>', 'pull_request or merge_group')

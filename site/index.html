@@ -371,8 +371,9 @@
         <div class="status-strip">
           <span class="badge">P4R · in progress</span>
           <div>
-            <strong>Refreshed 6 November 2026:</strong> P4R-00 through P4R-10 are complete.
-            Optional AI review (P4R-11) is next; maintenance and final consumer qualification follow.
+            <strong>Refreshed 8 December 2026:</strong> P4R-00 through P4R-11 are implemented.
+            Optional AI review is available and defaults to off. Framework maintenance (P4R-12)
+            and final consumer qualification remain.
             This page explains the P4R contract; the <a href="#status">build status</a> distinguishes
             completed work from planned behavior. Phase 5 remains blocked.
           </div>
@@ -824,7 +825,7 @@ if (!sessionStore.validateAndTouch(
             <ul>
               <li>The candidate runs without secrets, write permission, persisted credentials, or privileged cache.</li>
               <li>Deterministic <code>verify</code> is the required merge authority and needs no LLM API key.</li>
-              <li>The planned P4R-11 AI reviewer is separate and optional: <code>off</code> by default, with explicit <code>advisory</code> or <code>required</code> modes.</li>
+              <li>The P4R-11 AI reviewer is separate and optional: <code>off</code> by default, with explicit <code>advisory</code> or <code>required</code> modes.</li>
               <li>A later authentication refactor must still pass these six session-expiry oracles automatically.</li>
             </ul>
           </article>
@@ -1078,9 +1079,9 @@ if (!sessionStore.validateAndTouch(
 
         <h3 id="ai-review">Two checks, two different jobs</h3>
         <p class="reading">
-          <strong>Implementation status:</strong> the following AI-review behavior is the ratified
-          P4R-11 contract, still pending implementation. It is not a configuration feature available
-          in the current reset CLI. Existing historical reviewer code does not establish P4R-11 completion.
+          <strong>Delivered in P4R-11:</strong> strict review policy and a separate, hash-checked CI
+          executable. The initial transport makes one independent OpenAI Responses API request.
+          It does not launch a child agent, run candidate code, or import a local self-review.
         </p>
         <div class="table-wrap">
           <table>
@@ -1115,17 +1116,17 @@ if (!sessionStore.validateAndTouch(
           </table>
         </div>
         <div class="statement">
-          <strong>P4R-11 requires AI review to stay separate from <code>verify</code>.</strong> A green AI review cannot
+          <strong>AI review stays separate from <code>verify</code>.</strong> A green AI review cannot
           rescue a red deterministic verdict. Turning AI review on, off, advisory, or required does not
           change a single <code>verify</code> input, byte, or result.
         </div>
 
         <h3>AI review is separate, optional, and credential-aware</h3>
         <p class="reading">
-          <strong>The intended default is off, even if a key exists.</strong> When P4R-11 is implemented,
-          only an explicitly selected target-owned review mode may enable the reviewer or make it
-          blocking. An API key by itself cannot change policy. The mode names below describe behavior,
-          not a currently supported configuration snippet.
+          <strong>The default is off, even if a key exists.</strong> Target-owned
+          <code>ai_review.mode</code> explicitly enables advisory or required review; an API key alone
+          cannot change policy. Enabling review also requires an explicit compatible model ID.
+          See the <a href="../docs/ci.md">CI setup guide</a> for configuration and trusted-workflow installation.
         </p>
         <div class="table-wrap">
           <table>
@@ -1159,9 +1160,9 @@ if (!sessionStore.validateAndTouch(
             <p><code>propose</code>, <code>approve</code>, <code>implement</code>, <code>verify</code>, archive, and trusted CI need no LLM credential. The default <code>off</code> mode makes no model call.</p>
           </article>
           <article class="card">
-            <span class="num">P4R-11 REQUIREMENT</span>
-            <h4>The credential must stay isolated</h4>
-            <p>The independent review transport must keep its key away from candidate code and deterministic <code>verify</code>. Its exact transport and isolation tests remain part of P4R-11 delivery.</p>
+            <span class="num">SEPARATE CI EXECUTION</span>
+            <h4>The review job keeps its credential isolated</h4>
+            <p>The supplied review job runs only trusted executable bytes and reads candidate Git objects as data. Its key is absent from deterministic verification and Git child processes. Administrators must also prevent other candidate-controlled workflows from accessing the same key.</p>
           </article>
         </div>
         <p class="reading">
@@ -1181,8 +1182,9 @@ if (!sessionStore.validateAndTouch(
           prove the reset lifecycle end to end.
         </p>
         <p class="reading">
-          <strong>As of 6 November 2026, checked against main at <code>915faea</code>:</strong>
-          P4R-00 through P4R-10 are complete. P4R-11 is the next task and has not been implemented.
+          <strong>Implementation snapshot, 8 December 2026:</strong>
+          P4R-00 through P4R-11 are implemented. P4R-12, the separate framework-maintenance
+          workflow, is next; final generic and Spring/JUnit qualification still follows.
           The reset is not yet release-qualified.
         </p>
         <div class="roadmap">
@@ -1190,7 +1192,7 @@ if (!sessionStore.validateAndTouch(
           <article class="phase"><div class="phase-id">PHASE 2</div><div><strong>Deepened experimental loop</strong><p>Archive, richer traceability, approval UX, doctor, why, reviewer, and several policy experiments. Some are now parked rather than blindly ported.</p></div><span class="badge done">evidence retained</span></article>
           <article class="phase"><div class="phase-id">PHASE 3</div><div><strong>Real Java/JUnit adapter</strong><p>Maven and Gradle conformance, Spring flow evidence, content-hashed packaging, and Codex compatibility.</p></div><span class="badge done">complete</span></article>
           <article class="phase"><div class="phase-id">PHASE 4</div><div><strong>Consumer validation and reactive hardening experiment</strong><p>Validation exposed architectural failure. The final experiment is preserved at <code>p4-experimental-final-2026-08-24</code>, not used as the reset implementation base.</p></div><span class="badge halted">halted</span></article>
-          <article class="phase"><div class="phase-id">PHASE 4R</div><div><strong>Framework reset</strong><p>P4R-00 through P4R-10 are complete: the local lifecycle, distribution, Java/JUnit work, and target-owned deterministic CI. Optional AI review, framework maintenance, and final consumer qualification remain.</p></div><span class="badge active">11 next</span></article>
+          <article class="phase"><div class="phase-id">PHASE 4R</div><div><strong>Framework reset</strong><p>P4R-00 through P4R-11 are implemented: the local lifecycle, distribution, Java/JUnit work, target-owned deterministic CI, and optional independent AI review. Framework maintenance and final consumer qualification remain.</p></div><span class="badge active">12 next</span></article>
           <article class="phase"><div class="phase-id">PHASE 5</div><div><strong>Fresh production consumer validation</strong><p>Begins only after the generic consumer, Spring/JUnit consumer, and manual Codex walkthrough are all green and non-skipped.</p></div><span class="badge blocked">blocked</span></article>
         </div>
         <h3>The reset build, at a glance</h3>
@@ -1202,8 +1204,8 @@ if (!sessionStore.validateAndTouch(
               <tr><td>P4R-02–07</td><td>Active-session skills, proposal and bound-test validation, terminal approval, implementation preflight, amendment, and complete pre-PR archive.</td><td>Complete</td></tr>
               <tr><td>P4R-08–09</td><td>Project-local pinned distribution and dependency-backed Java/JUnit discovery.</td><td>Complete</td></tr>
               <tr><td>P4R-10A–E</td><td>Exact base/candidate trust partition, required organization workflow, advisory local offering, <code>doctor --ci</code>, and privileged candidate-execution guardrails.</td><td>Complete</td></tr>
-              <tr><td>P4R-11</td><td>Independent optional AI review, default off, with strict modes and validated verdicts.</td><td>Next · not implemented</td></tr>
-              <tr><td>P4R-12</td><td>Separate, explicitly confirmed framework-maintenance command.</td><td>Pending</td></tr>
+              <tr><td>P4R-11</td><td>Independent optional AI review, default off, with strict modes, an isolated CI transport, and validated verdicts.</td><td>Implemented</td></tr>
+              <tr><td>P4R-12</td><td>Separate, explicitly confirmed framework-maintenance command.</td><td>Next</td></tr>
               <tr><td>P4R-13</td><td>Disposable generic consumer proving the full reset lifecycle, including trusted PR verification and regression on a second change.</td><td>Pending</td></tr>
               <tr><td>P4R-14</td><td>Spring/JUnit consumer, manual Codex walkthrough, and the Phase 4R exit report.</td><td>Pending · blocks Phase 5</td></tr>
             </tbody>
@@ -1234,18 +1236,18 @@ if (!sessionStore.validateAndTouch(
         <details><summary>Does Crucible’s CLI run Codex or Claude Code?</summary><div class="answer">No. Open Codex or Claude Code in the initialized project and use the generated Crucible skills or commands. Those surfaces guide the active session and call the pinned project-local CLI for deterministic validation; Crucible does not launch a child agent.</div></details>
         <details><summary>Who chooses the oracle test file and binding?</summary><div class="answer">The authoring agent chooses a conventional path and native target during <code>propose</code>. The CLI does not authorize a candidate path or pass a <code>candidateFile</code> handoff. It validates containment, uniqueness, collection, grounding, and red-on-base behavior where required.</div></details>
         <details><summary>Can the implementer change a bad oracle?</summary><div class="answer">Not directly. A sealed edit blocks implementation and verification. If the approved intent is wrong or incomplete, the agent uses <code>amend</code>; a human reviews the exact intent/test delta and mints a new seal. Ordinary code fixes need no amendment.</div></details>
-        <details><summary>Is AI review optional, and is it off by default?</summary><div class="answer">Yes. P4R-11 specifies <code>off</code> as the default: no model call, no AI-review check, and no AI-review API key needed. That task is still pending. Its planned <code>advisory</code> mode runs only with credentials and never blocks; <code>required</code> must be explicitly enabled by target-owned policy and fails if credentials or a valid current non-blocking verdict are missing. Deterministic <code>verify</code> must produce identical bytes and results in all three modes. See the <a href="#ai-review">review contract</a> for details.</div></details>
+        <details><summary>Is AI review optional, and is it off by default?</summary><div class="answer">Yes. P4R-11 implements <code>off</code> as the default: no model call or review execution, and no AI-review API key needed. GitHub may display the conditional review job as skipped; that is not an AI verdict. Its <code>advisory</code> mode runs only with credentials and never blocks; <code>required</code> must be explicitly enabled by target-owned policy and fails if credentials or a valid current non-blocking verdict are missing. Deterministic <code>verify</code> must produce identical bytes and results in all three modes. See the <a href="#ai-review">review contract</a> for details.</div></details>
         <details><summary>Is local green authoritative?</summary><div class="answer">No. Local verification is fast feedback on an agent-controlled machine. P4R-10 supports an independently required organization/enterprise workflow for enforcement and a repository-local workflow for advisory feedback. <code>doctor --ci</code> reports the grade supported by the supplied evidence; a local inspection alone cannot prove remote enforcement. GitHub App protection is not a supported P4R offering.</div></details>
         <details><summary>Why not use <code>pull_request_target</code>?</summary><div class="answer">Because executing untrusted candidate code in its privileged context is not accepted as the default design. The preferred path is an organization-required workflow on ordinary restricted <code>pull_request</code>. Any future bounded use requires its own threat model and ratification.</div></details>
         <details><summary>What happens to custom OpenSpec artifacts during approval and archive?</summary><div class="answer">Schema-required pre-approval artifacts enter the approval candidate set and seal automatically. Archive preserves those extensions - and unknown extra files - alongside <code>oracles.md</code>, approvals, amendments, tasks, specs, and design. The archive is schema-complete, not a hard-coded shortlist.</div></details>
-        <details><summary>Is Crucible V2 ready to use in production today?</summary><div class="answer">It is not yet release-qualified. P4R-00 through P4R-10 are complete; P4R-11 through P4R-14 remain. Generic and Spring/JUnit consumer qualification plus a manual Codex walkthrough must pass before Phase 5 starts. This page explains the intended contract and marks pending capabilities; the <a href="#status">Status section</a> records the checked build snapshot.</div></details>
+        <details><summary>Is Crucible V2 ready to use in production today?</summary><div class="answer">It is not yet release-qualified. P4R-00 through P4R-11 are implemented; P4R-12 through P4R-14 remain. Generic and Spring/JUnit consumer qualification plus a manual Codex walkthrough must pass before Phase 5 starts. This page explains the intended contract and marks pending capabilities; the <a href="#status">Status section</a> records the checked build snapshot.</div></details>
       </div>
     </section>
   </main>
   <footer>
     <div class="shell footer-row">
       <div><strong style="color:var(--ink)">Crucible V2</strong><br>Approve artifacts. Seal the judges. Prove the code.</div>
-      <div>Technical reference: <a href="../docs/charter.md">charter</a> · <a href="../docs/design/architecture.md">architecture</a> · <a href="../docs/design/phase-4r-reset.md">P4R design</a><br>Snapshot: 6 November 2026 · <a href="#status">build readiness and phase history</a>.</div>
+      <div>Technical reference: <a href="../docs/charter.md">charter</a> · <a href="../docs/design/architecture.md">architecture</a> · <a href="../docs/design/phase-4r-reset.md">P4R design</a><br>Snapshot: 8 December 2026 · <a href="#status">build readiness and phase history</a>.</div>
     </div>
   </footer>
   <script>

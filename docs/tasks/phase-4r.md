@@ -1,8 +1,9 @@
 # Tasks — Phase 4R Reset
 
 > **Status: ratified 2026-08-24.** P4R-00 and P4R-01 establish the design and
-> historical reset boundary.  P4R-02 onward are pending and execute strictly in
-> dependency order.  Test-first and commit-at-every-green-step remain law.
+> historical reset boundary. P4R-00 through P4R-11 are implemented;
+> P4R-12 through P4R-14 remain and execute strictly in dependency order.
+> Test-first and commit-at-every-green-step remain law.
 
 Each task is one focused session unless its own delivery protocol explicitly
 separates a design commit from implementation.  Done means every named
@@ -440,7 +441,7 @@ Non-scope: designing or approving that future exception.
 
 ### P4R-11 · Optional independent AI review
 
-Status: in progress; bounded design and acceptance evidence in
+Status: implemented; bounded design and acceptance evidence in
 `docs/design/p4r-11-independent-ai-review.md`.
 
 Tier: Fable / Sol policy + Opus / Terra implementation
