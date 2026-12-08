@@ -30,6 +30,19 @@ try {
     },
   });
   await build({
+    entryPoints: [join(coreRoot, 'dist', 'ci', 'ai-review-entry.js')],
+    outfile: join(prepared, 'ai-review.mjs'),
+    bundle: true,
+    platform: 'node',
+    format: 'esm',
+    target: 'node20',
+    legalComments: 'none',
+    sourcemap: false,
+    banner: {
+      js: 'import { createRequire as __crucibleCreateRequire } from "node:module"; const require = __crucibleCreateRequire(import.meta.url);',
+    },
+  });
+  await build({
     entryPoints: [
       join(repositoryRoot, 'node_modules', '@fission-ai', 'openspec', 'bin', 'openspec.js'),
     ],
@@ -48,7 +61,7 @@ try {
       !path.includes('/dist') && !path.endsWith('.ts') && !path.endsWith('vitest.config.ts'),
   });
   mkdirSync(join(prepared, 'assets', 'ci-templates'), { recursive: true });
-  for (const name of ['crucible.yml', 'crucible-required.yml']) {
+  for (const name of ['crucible.yml', 'crucible-required.yml', 'crucible-ai-review.yml']) {
     copyFileSync(
       join(repositoryRoot, 'ci-templates', name),
       join(prepared, 'assets', 'ci-templates', name),

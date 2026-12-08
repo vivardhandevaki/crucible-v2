@@ -97,3 +97,58 @@ action execution after candidate material enters a privileged job.
 There is no approved exception. A future exception requires a separately
 ratified bounded threat model and executable guard tests before any supported
 template or installation path may use it.
+
+## Optional independent AI review
+
+The ordinary lifecycle and deterministic verifier need no model credential.
+Review defaults to off, including when an API key happens to exist. Enable it
+explicitly in the target branch's `crucible.yaml`:
+
+```yaml
+ai_review:
+  mode: advisory # off | advisory | required
+  model: <explicit-compatible-model-id>
+```
+
+The initial transport supports the OpenAI Responses API with structured output.
+There is no model default, endpoint override, routing, tool use, or retry loop.
+An enabled, credentialed review without a model is unavailable: required fails
+and advisory reports a non-blocking failure. Unknown config keys or modes are
+configuration errors.
+
+For independent required review, an administrator installs the additional
+`ci-templates/crucible-ai-review.yml` in the separately trusted workflow
+repository and selects its exact source path/ref/SHA in the organization or
+enterprise ruleset. Keep the deterministic required workflow selected as well.
+Do not substitute a same-named repository-local check. This optional template
+is shipped as framework data; `init` does not install or enable it locally.
+
+The policy job reads the exact base commit's mode without accessing a model
+credential. Off starts no review execution. The conditional review job uses a
+fresh hosted runner, reads candidate Git objects as data, and invokes the
+base-owned `.crucible/bin/ci-ai-review` executable. It does not run candidate
+code, dependency installation, tests, local actions, or candidate verdict files.
+Only its final invocation receives `OPENAI_API_KEY`. The separate executable
+checks the immutable package hash before use; the CLI never launches a model.
+
+Advisory makes no call without credentials and never gates merge, including
+setup and transport failures. Required fails on missing credentials, unavailable
+transport, malformed/stale verdicts, unknown rubric IDs, and valid blocking
+findings. Forks and Dependabot may receive no secret from GitHub; no privileged
+fallback is provided. GitHub may show the off-mode conditional job as skipped;
+that is not a model verdict. All modes leave deterministic verification bytes
+and results unchanged.
+
+The model sees the exact B/H diff, B's canonical specs and rubric, and H's newly
+archived artifacts. Input and output are bounded to 1 MiB each; no truncation is
+accepted. A fresh verdict must match B, H, the repository, and the exact rubric
+hash. The JSON report identifies errors with stable codes; valid findings retain
+their rubric IDs, evidence, and remediation. Raw network errors and credentials
+are not reported. See the [P4R-11 design](design/p4r-11-independent-ai-review.md)
+for the threat boundary and acceptance evidence.
+
+Secret administration remains outside Crucible. A repository-level key can be
+referenced by other workflows in that repository; this template does not narrow
+GitHub's secret scope. Administrators must prevent candidate-controlled
+workflows outside this template from receiving the review key. Do not treat an
+unrestricted repository secret as proof of isolation across the whole CI setup.

@@ -286,6 +286,10 @@ The default must not require an API key.  Deterministic `verify` is identical in
 all three modes.  A required reviewer is independent of the implementing
 session and its output is schema-validated; agent prose is not a verdict.
 
+The bounded CI transport, isolation rules, and delivery evidence are specified
+in [P4R-11 independent AI review](p4r-11-independent-ai-review.md). Rationale:
+keep model transport outside the deterministic CLI and reuse P4R-10's boundary.
+
 ## 12. Parked policy
 
 The reset MVP does not vary authoring, approval, checks, or merge routing by a

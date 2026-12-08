@@ -115,6 +115,12 @@ Verbs `resolve`/`run` (+ optional `scope`), JSON over stdin/stdout, normalized r
 
 - Deterministic `verify` is required and credential-free. `ai-review` is a
   separate `off|advisory|required` facility.
+- P4R-11 adds target-owned `ai_review` policy (default off) and the separate
+  hash-checked `.crucible/bin/ci-ai-review` executable for trusted CI. Only that
+  entry point imports model transport; the CLI inspects policy and deterministic
+  verification never consumes a reviewer result. Rationale: preserve identical
+  verify bytes and isolate credentials. See
+  [the P4R-11 contract](p4r-11-independent-ai-review.md).
 - Adapter `resolve` returns only strict `found` with a grounded `targetFile`, or
   `missing`; core never asks an adapter where an agent may create a test.
 - Approval scope is derived from the resolved OpenSpec schema and grounded

@@ -1,0 +1,153 @@
+# Store only in the independently trusted workflow repository. Select this workflow
+# in an organization ruleset when using required review. Candidate code never runs
+# here; deterministic verification remains in crucible-required.yml.
+
+name: Crucible Optional AI Review
+on:
+  pull_request: null
+  merge_group:
+    types:
+      - checks_requested
+permissions:
+  contents: read
+jobs:
+  policy:
+    name: Crucible review policy
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      mode: ${{ steps.policy.outputs.mode }}
+      event: ${{ steps.identities.outputs.event }}
+      repository: ${{ steps.identities.outputs.repository }}
+      base_repository: ${{ steps.identities.outputs.base_repository }}
+      base_ref: ${{ steps.identities.outputs.base_ref }}
+      base_sha: ${{ steps.identities.outputs.base_sha }}
+      candidate_repository: ${{ steps.identities.outputs.candidate_repository }}
+      candidate_sha: ${{ steps.identities.outputs.candidate_sha }}
+      event_sha: ${{ steps.identities.outputs.event_sha }}
+    steps:
+      - name: Derive exact B and H identities
+        id: identities
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_PATH: ${{ github.event_path }}
+          EVENT_SHA: ${{ github.sha }}
+          TARGET_REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          node <<'NODE'
+          const fs = require('node:fs');
+          const event = JSON.parse(fs.readFileSync(process.env.EVENT_PATH, 'utf8'));
+          const eventName = process.env.EVENT_NAME;
+          const targetRepository = process.env.TARGET_REPOSITORY;
+          let baseRepository;
+          let baseRef;
+          let baseSha;
+          let candidateRepository;
+          let candidateSha;
+          if (eventName === 'pull_request') {
+            baseRepository = event.pull_request?.base?.repo?.full_name;
+            baseRef = `refs/heads/${event.pull_request?.base?.ref ?? ''}`;
+            baseSha = event.pull_request?.base?.sha;
+            candidateRepository = event.pull_request?.head?.repo?.full_name;
+            candidateSha = event.pull_request?.head?.sha;
+          } else if (eventName === 'merge_group') {
+            baseRepository = targetRepository;
+            baseRef = event.merge_group?.base_ref;
+            baseSha = event.merge_group?.base_sha;
+            candidateRepository = targetRepository;
+            candidateSha = event.merge_group?.head_sha;
+          } else {
+            throw new Error(`unsupported event ${eventName}`);
+          }
+          const repository = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+          const sha = /^[0-9a-f]{40}$/;
+          const ref = /^refs\/heads\/[A-Za-z0-9._/-]+$/;
+          if (!repository.test(targetRepository) || !repository.test(baseRepository)
+            || !repository.test(candidateRepository) || baseRepository !== targetRepository
+            || !sha.test(baseSha) || !sha.test(candidateSha) || !sha.test(process.env.EVENT_SHA)
+            || !ref.test(baseRef) || baseRef.includes('..') || baseRef.includes('//')) {
+            throw new Error('malformed or substituted GitHub event identity');
+          }
+          const values = {
+            event: eventName,
+            repository: targetRepository,
+            base_repository: baseRepository,
+            base_ref: baseRef,
+            base_sha: baseSha,
+            candidate_repository: candidateRepository,
+            candidate_sha: candidateSha,
+            event_sha: process.env.EVENT_SHA,
+          };
+          for (const [key, value] of Object.entries(values)) {
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `${key}=${value}\n`);
+          }
+          NODE
+      - name: Checkout exact base B
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: ${{ steps.identities.outputs.base_repository }}
+          ref: ${{ steps.identities.outputs.base_sha }}
+          path: base
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Use pinned Node runtime
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '20'
+      - name: Read exact base policy without credentials
+        id: policy
+        working-directory: base
+        run: |
+          set -euo pipefail
+          ./.crucible/bin/crucible --json ci review-policy > "$RUNNER_TEMP/review-policy.json"
+          node <<'NODE'
+          const fs = require('node:fs');
+          const { mode } = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + '/review-policy.json', 'utf8'));
+          if (!['off', 'advisory', 'required'].includes(mode)) throw new Error('invalid review mode');
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, 'mode=' + mode + '\n');
+          NODE
+  review:
+    name: Crucible independent AI review
+    needs: policy
+    if: ${{ needs.policy.outputs.mode != 'off' }}
+    runs-on: ubuntu-24.04
+    continue-on-error: ${{ needs.policy.outputs.mode == 'advisory' }}
+    permissions:
+      contents: read
+    timeout-minutes: 10
+    steps:
+      - name: Checkout exact base B
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: ${{ needs.policy.outputs.base_repository }}
+          ref: ${{ needs.policy.outputs.base_sha }}
+          path: base
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Checkout exact candidate H
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: ${{ needs.policy.outputs.candidate_repository }}
+          ref: ${{ needs.policy.outputs.candidate_sha }}
+          path: candidate
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Checkout current target tip
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: ${{ needs.policy.outputs.base_repository }}
+          ref: ${{ needs.policy.outputs.base_ref }}
+          path: target-tip
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Use pinned Node runtime
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '20'
+      - name: Independent AI review using only trusted executable bytes
+        working-directory: base
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: ./.crucible/bin/ci-ai-review

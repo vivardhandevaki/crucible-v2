@@ -51,6 +51,13 @@ const enforcementSchema = z.strictObject({
   suites: z.record(z.string(), z.string()).default({}),
   trajectory: trajectorySchema,
   audit: auditSchema,
+  // Optional independent check. Never used by deterministic verify.
+  ai_review: z
+    .strictObject({
+      mode: z.enum(['off', 'advisory', 'required']).default('off'),
+      model: z.string().trim().min(1).optional(),
+    })
+    .optional(),
 });
 
 export type EnforcementConfig = z.infer<typeof enforcementSchema>;
