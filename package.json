@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Crucible — humans approve artifacts, not code. Monorepo root.",
+  "description": "Crucible \u2014 humans approve artifacts, not code. Monorepo root.",
   "workspaces": [
     "core",
     "schemas",
@@ -16,6 +16,8 @@
     "pretest": "npm run build && npm run package",
     "test": "vitest run",
     "test:watch": "vitest",
+    "pretest:release-blockers": "npm run build && npm run package",
+    "test:release-blockers": "node scripts/release-blockers.mjs",
     "pretypecheck": "npm run build",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "build": "npm run build --workspace @crucible/schemas && npm run build --workspace @crucible/ci-templates && npm run build --workspaces --if-present",
@@ -39,6 +41,6 @@
   "openspec": {
     "testedVersion": "1.6.0",
     "expectedCompatibleRange": "1.6.x",
-    "policy": "Exact pin; schema commands are experimental upstream. Bump deliberately: re-run docs/design/spike-notes.md §Repro, then crucible doctor (P2+)."
+    "policy": "Exact pin; schema commands are experimental upstream. Bump deliberately: re-run docs/design/spike-notes.md \u00a7Repro, then crucible doctor (P2+)."
   }
 }

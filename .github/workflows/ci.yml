@@ -49,3 +49,7 @@ jobs:
 
       - name: Test
         run: npm test
+
+      # P4R-13: named release-blocker consumer evidence; skipped or missing is red.
+      - name: Release blockers (generic consumer lifecycle)
+        run: npm run test:release-blockers

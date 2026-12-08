@@ -13,6 +13,7 @@ import {
   type InitAnswers,
   type InitReport,
 } from './init.js';
+import { addAdapter } from './adapter-add.js';
 import { detectAnswers } from './init.cli.js';
 import { WORKFLOW_NAMES } from '../skills/workflow.js';
 
@@ -222,6 +223,44 @@ describe('init — adapter detection (CLI edge)', () => {
       return;
     }
     throw new Error('expected an unrecognized tree to fail adapter detection');
+  });
+
+  // P4R-13: a generic project brings its own certified judge via `adapter add`.
+  function pinExplicitAdapter(name = 'stub'): void {
+    const manifest = join(scratch, 'source.yaml');
+    const executable = join(scratch, 'source.mjs');
+    writeFileSync(
+      manifest,
+      `name: ${name}\nversion: 0.0.0\nrunners: [stub]\ncapabilities: [unit]\n` +
+        "invocations:\n  resolve: 'x resolve'\n  run: 'x run'\n",
+    );
+    writeFileSync(executable, '#!/usr/bin/env node\n');
+    addAdapter({ root: scratch, manifestPath: manifest, executablePath: executable });
+  }
+
+  it('an explicitly pinned adapter configures init but leaves the unit command to the human', () => {
+    pinExplicitAdapter();
+    expect(detectAnswers(scratch)).toEqual({
+      adapter: 'stub',
+      runners: ['stub'],
+      paths: ['**/*'],
+      unitCommand: '',
+    });
+  });
+
+  it('a first-party build file still wins over an explicit pin', () => {
+    pinExplicitAdapter();
+    writeFileSync(join(scratch, 'pom.xml'), '<project/>\n', 'utf8');
+    expect(detectAnswers(scratch).adapter).toBe('java-junit');
+  });
+
+  it('a drifted explicit pin fails closed instead of configuring a judge', () => {
+    pinExplicitAdapter();
+    const installed = join(scratch, '.crucible', 'adapters', 'stub.mjs');
+    writeFileSync(installed, readFileSync(installed, 'utf8') + '// tampered\n');
+    expect(() => detectAnswers(scratch)).toThrow(
+      expect.objectContaining({ code: 'ADAPTER_HASH_MISMATCH' }),
+    );
   });
 });
 
