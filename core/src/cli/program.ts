@@ -15,6 +15,7 @@ import { registerArchive } from '../commands/archive.cli.js';
 import { registerCi } from '../commands/ci.cli.js';
 import { registerDoctor } from '../commands/doctor.cli.js';
 import { registerEscalate } from '../commands/escalate.cli.js';
+import { registerFramework } from '../commands/framework.cli.js';
 import { registerInit } from '../commands/init.cli.js';
 import { registerOverride } from '../commands/override.cli.js';
 import { registerStatus } from '../commands/status.cli.js';
@@ -80,6 +81,7 @@ export function buildProgram(): Command {
   registerCi(program);
   registerDoctor(program);
   registerEscalate(program);
+  registerFramework(program);
   registerInit(program);
   registerOverride(program);
   registerStatus(program);

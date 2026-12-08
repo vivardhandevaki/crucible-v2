@@ -121,6 +121,12 @@ Verbs `resolve`/`run` (+ optional `scope`), JSON over stdin/stdout, normalized r
   verification never consumes a reviewer result. Rationale: preserve identical
   verify bytes and isolate credentials. See
   [the P4R-11 contract](p4r-11-independent-ai-review.md).
+- P4R-12 adds the human-only `crucible framework update` transaction over the
+  closed managed set (framework lock, `.crucible/framework/**`,
+  `.crucible/bin/**`). Trusted CI recomputes H's managed bytes from B's code and
+  human-gates any judge transition with `FRAMEWORK_MAINTENANCE_HUMAN_GATE`.
+  Rationale: a new judge cannot authorize itself. See
+  [the P4R-12 contract](p4r-12-framework-maintenance.md).
 - Adapter `resolve` returns only strict `found` with a grounded `targetFile`, or
   `missing`; core never asks an adapter where an agent may create a test.
 - Approval scope is derived from the resolved OpenSpec schema and grounded

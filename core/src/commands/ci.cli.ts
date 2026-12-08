@@ -97,6 +97,13 @@ function renderCiReport(report: Awaited<ReturnType<typeof runLiveCiVerification>
     `  B: ${report.base_sha}`,
     `  H: ${report.candidate_sha}`,
   ];
+  if (report.framework_transition) {
+    const { from, to, code } = report.framework_transition;
+    lines.push(
+      `  framework transition: ${from.release} -> ${to.release} (${code})`,
+      '  A judge transition is human-gated: merge only by explicit bypass of the trusted root.',
+    );
+  }
   for (const change of report.changes) {
     lines.push(`  ${change.entry}: ${change.report.verdict}`);
   }

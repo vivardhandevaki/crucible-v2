@@ -3,6 +3,7 @@
 // Base-owned config, framework, adapter bytes, and historical oracles come from
 // B; candidate code, tests, and the newly archived approved bundle come from H.
 
+import { execFileSync } from 'node:child_process';
 import { existsSync, lstatSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { isAbsolute, join, relative, sep } from 'node:path';
 import { loadPinnedAdapterClient } from '../adapters/runtime.js';
@@ -12,6 +13,7 @@ import type { CiTrustPartition } from '../ci/trust.js';
 import { readChangeType, schemaForType } from '../changetype/changetype.js';
 import { loadSchemaBundle } from '../changetype/schema-bundle.js';
 import { loadEnforcementConfig } from '../config/enforcement.js';
+import { classifyFrameworkTransition, type FrameworkTransition } from '../framework/maintenance.js';
 import { collectArchivedRequirementIds } from '../regression/regression.js';
 import { invalidInputError } from '../util/errors.js';
 import type { VerifyReport } from '../verifyx/report.js';
@@ -38,6 +40,8 @@ export interface CiArchiveVerificationContext {
 }
 
 export interface CiVerificationDeps {
+  /** Every path that differs between exact B and exact H. */
+  changedPaths: (partition: CiTrustPartition) => string[];
   discoverArchives: (baseRoot: string, candidateRoot: string) => CandidateArchive[];
   verifyArchive: (
     archive: CandidateArchive,
@@ -53,6 +57,8 @@ export interface CiVerificationReport {
   candidate_sha: string;
   verdict: 'pass' | 'fail';
   changes: { entry: string; change: string; report: VerifyReport }[];
+  /** P4R-12: a judge transition is human-gated, never verified as a product change. */
+  framework_transition?: FrameworkTransition;
 }
 
 /** Compare directory identities at B and H; branch names and candidate manifests are irrelevant. */
@@ -97,6 +103,24 @@ export async function runCiVerification(
   partition: CiTrustPartition,
   deps: CiVerificationDeps,
 ): Promise<CiVerificationReport> {
+  const transition = classifyFrameworkTransition({
+    baseRoot: partition.base.root,
+    candidateRoot: partition.candidate.root,
+    changedPaths: deps.changedPaths(partition),
+  });
+  if (transition !== undefined) {
+    return {
+      version: 1,
+      event: partition.event,
+      repository: partition.repository,
+      base_sha: partition.base.sha,
+      candidate_sha: partition.candidate.sha,
+      verdict: 'fail',
+      changes: [],
+      framework_transition: transition,
+    };
+  }
+
   const archives = deps.discoverArchives(partition.base.root, partition.candidate.root);
   if (archives.length === 0) {
     fail('CI_CHANGE_MISSING', 'Candidate H contains no newly archived, approved change to verify.');
@@ -135,6 +159,7 @@ export async function runLiveCiVerification(
   const adapter = loadPinnedAdapterClient(partition.base.root, partition.candidate.root);
   const config = loadEnforcementConfig(partition.base.root);
   return runCiVerification(partition, {
+    changedPaths: liveChangedPaths,
     discoverArchives: discoverCandidateArchives,
     verifyArchive: async (archive, context) => {
       await assertCandidateArchive(archive, context, (targets) => adapter.resolve(targets));
@@ -154,6 +179,47 @@ export async function runLiveCiVerification(
       );
     },
   });
+}
+
+/** B..H path list from H's repository, which already holds B's object. */
+function liveChangedPaths(partition: CiTrustPartition): string[] {
+  let output: string;
+  try {
+    output = execFileSync(
+      'git',
+      [
+        '-c',
+        'core.hooksPath=/dev/null',
+        'diff',
+        '--no-ext-diff',
+        '--no-textconv',
+        '--no-renames',
+        '--name-only',
+        '-z',
+        partition.base.sha,
+        partition.candidate.sha,
+      ],
+      {
+        cwd: partition.candidate.root,
+        encoding: 'utf8',
+        maxBuffer: 16 * 1024 * 1024,
+        stdio: ['ignore', 'pipe', 'ignore'],
+        env: {
+          ...(process.env.PATH ? { PATH: process.env.PATH } : {}),
+          GIT_CONFIG_NOSYSTEM: '1',
+          GIT_CONFIG_GLOBAL: '/dev/null',
+          GIT_TERMINAL_PROMPT: '0',
+          LC_ALL: 'C',
+        },
+      },
+    );
+  } catch (cause) {
+    fail(
+      'CI_CHANGED_PATHS_UNREADABLE',
+      `Cannot list paths changed between B and H: ${cause instanceof Error ? cause.message : String(cause)}.`,
+    );
+  }
+  return output.split('\0').filter(Boolean);
 }
 
 type ResolveTargets = ReturnType<typeof loadPinnedAdapterClient>['resolve'];

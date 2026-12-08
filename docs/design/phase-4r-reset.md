@@ -312,6 +312,11 @@ trusted-workflow/App deployment supplies the external root of trust.  No legacy
 bootstrap classifier or consumer-specific root transaction is part of Phase
 4R.
 
+The managed set, local transaction, and CI human gate are specified in
+[P4R-12 framework maintenance](p4r-12-framework-maintenance.md). Rationale: the
+old judge proves the transition is exactly a packaged release and nothing else,
+while the human holding the trusted root decides to adopt it.
+
 ## 14. Delivery law
 
 - Every task reads the sections named in its `Reads:` field and restates them
