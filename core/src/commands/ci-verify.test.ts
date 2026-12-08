@@ -127,6 +127,7 @@ describe('P4R-10B transport orchestration', () => {
     );
 
     const report = await runCiVerification(partition(), {
+      changedPaths: () => [],
       discoverArchives: () => [item],
       verifyArchive,
     });
@@ -144,6 +145,7 @@ describe('P4R-10B transport orchestration', () => {
   it('keeps a red verify report red and byte-stable', async () => {
     const item = archive('2026-10-25-add-greeting', 'add-greeting');
     const deps = {
+      changedPaths: () => [],
       discoverArchives: () => [item],
       verifyArchive: async () => verifyReport('add-greeting', 'fail'),
     };
@@ -156,6 +158,7 @@ describe('P4R-10B transport orchestration', () => {
   it('fails closed when H contains no new pre-PR archived change', async () => {
     await expect(
       runCiVerification(partition(), {
+        changedPaths: () => [],
         discoverArchives: () => [],
         verifyArchive: async () => verifyReport('unreachable'),
       }),
