@@ -16,7 +16,7 @@ import { spawn } from 'node:child_process';
 import type { Command } from 'commander';
 import { archive, type ArchiveDeps, type OpenSpecValidation } from './archive.js';
 import { invalidInputError } from '../util/errors.js';
-import { openspecExecutable } from './openspec-runner.js';
+import { openspecEnvironment, openspecExecutable } from './openspec-runner.js';
 import { loadPinnedAdapterClient } from '../adapters/runtime.js';
 import {
   loadEnforcementConfig,
@@ -68,6 +68,7 @@ function validateViaOpenSpec(root: string, change: string): Promise<OpenSpecVali
       [openspecExecutable(), 'validate', change, '--strict', '--json'],
       {
         cwd: root,
+        env: openspecEnvironment(),
         stdio: ['ignore', 'pipe', 'pipe'],
       },
     );
@@ -122,6 +123,7 @@ function archiveViaOpenSpec(root: string, change: string): Promise<void> {
   return new Promise((resolvePromise, reject) => {
     const child = spawn(process.execPath, [openspecExecutable(), 'archive', change, '--yes'], {
       cwd: root,
+      env: openspecEnvironment(),
       stdio: ['ignore', 'ignore', 'pipe'],
     });
     let stderr = '';

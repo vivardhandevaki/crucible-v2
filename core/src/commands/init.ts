@@ -81,6 +81,8 @@ export const GITIGNORE_LINES = [
   '.crucible/local.yaml',
   '.crucible/transcripts/',
   '.crucible/verdicts/',
+  // Derived status/verify cache (invariant 1): never committed, archived, or trusted.
+  'openspec/changes/**/state.yaml',
 ] as const;
 
 /** The files that carry Crucible's managed agent block (charter §267). */

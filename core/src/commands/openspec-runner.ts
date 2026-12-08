@@ -23,3 +23,12 @@ export function openspecExecutable(): string {
   }
   return executable;
 }
+
+/**
+ * Environment for every packaged OpenSpec child. Crucible's judge is offline and
+ * deterministic: OpenSpec's usage telemetry is always off, which also suppresses
+ * its first-run stdout notice that would corrupt the `--json` verdict (P4R-13).
+ */
+export function openspecEnvironment(base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  return { ...base, OPENSPEC_TELEMETRY: '0', DO_NOT_TRACK: '1' };
+}

@@ -1,5 +1,8 @@
+import { join } from 'node:path';
 import type { Command } from 'commander';
 import { loadPinnedAdapterClient } from '../adapters/runtime.js';
+import { DEFAULT_CHANGE_TYPE, schemaForType } from '../changetype/changetype.js';
+import { loadSchemaBundle } from '../changetype/schema-bundle.js';
 import { CheckFailure, preconditionError } from '../util/errors.js';
 import { renderReport } from '../verifyx/report.js';
 import { validateProposalBundle } from './bundle.js';
@@ -59,6 +62,7 @@ function writeInstructions(
   action: 'propose' | 'implement',
 ): void {
   const report = status({ root: process.cwd(), change }, { readMergeBaseConfig: () => undefined });
+  const scaffold = action === 'propose' ? proposalScaffold(process.cwd(), change) : undefined;
   const instructions = {
     action,
     change,
@@ -66,11 +70,50 @@ function writeInstructions(
     next: report.next,
     instruction:
       action === 'propose'
-        ? 'Author only the CLI-requested artifacts in this active session, then run status again.'
+        ? `Create ${scaffold!.metadata.path} exactly as given, author every listed pre-approval artifact and the real oracle tests its bindings name, then run \`crucible propose ${change}\` again to validate.`
         : 'Confirm the current seal and follow the CLI-returned implementation preflight in this active session.',
+    ...(scaffold ? { scaffold } : {}),
   };
   if (program.opts().json === true) process.stdout.write(JSON.stringify(instructions) + '\n');
-  else process.stdout.write(`${renderStatus(report)}\n${instructions.instruction}\n`);
+  else {
+    process.stdout.write(`${renderStatus(report)}\n${instructions.instruction}\n`);
+    if (scaffold) {
+      process.stdout.write(
+        `  ${scaffold.metadata.path}: ${JSON.stringify(scaffold.metadata.content)}\n`,
+      );
+      for (const artifact of scaffold.artifacts) {
+        process.stdout.write(
+          `  ${artifact.path} — ${artifact.description} (template: ${artifact.template})\n`,
+        );
+      }
+    }
+  }
+}
+
+/**
+ * P4R-13: the deterministic scaffold an active session needs to start a change.
+ * Derived only from the installed default (feature) schema; it names files to
+ * author and writes none of them.
+ */
+function proposalScaffold(root: string, change: string) {
+  const schemaName = schemaForType(DEFAULT_CHANGE_TYPE);
+  const schemaDir = join('openspec', 'schemas', schemaName);
+  const bundle = loadSchemaBundle(join(root, schemaDir, 'schema.yaml'));
+  const changeRel = join('openspec', 'changes', change);
+  const postApproval = bundle.apply?.tracks;
+  return {
+    directory: changeRel,
+    metadata: { path: join(changeRel, '.openspec.yaml'), content: `schema: ${schemaName}\n` },
+    artifacts: bundle.artifacts
+      .filter((artifact) => artifact.generates !== postApproval)
+      .map((artifact) => ({
+        id: artifact.id,
+        path: join(changeRel, artifact.generates),
+        description: artifact.description,
+        template: join(schemaDir, 'templates', artifact.template),
+        requires: artifact.requires,
+      })),
+  };
 }
 
 /**

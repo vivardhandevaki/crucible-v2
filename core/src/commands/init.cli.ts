@@ -15,6 +15,8 @@ import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import type { Command } from 'commander';
+import { ADAPTER_LOCK_RELPATH, hashAdapterPackage, loadAdapterLock } from '../adapters/lockfile.js';
+import { loadManifest } from '../adapters/manifest.js';
 import { invalidInputError, preconditionError } from '../util/errors.js';
 import {
   init,
@@ -35,12 +37,21 @@ export function registerInit(program: Command): void {
       'take detected defaults and auto-confirm overwrites (non-interactive)',
       false,
     )
-    .action(async (opts: { yes?: boolean }) => {
+    .option('--unit-command <cmd>', "the project's deterministic unit-test command")
+    .action(async (opts: { yes?: boolean; unitCommand?: string }) => {
       const root = process.cwd();
       const yes = opts.yes === true;
 
       const detected = detectAnswers(root);
+      if (opts.unitCommand !== undefined) detected.unitCommand = opts.unitCommand;
       const answers = yes ? detected : await confirmAnswers(detected);
+      if (answers.unitCommand.trim().length === 0) {
+        throw preconditionError(
+          'UNIT_COMMAND_REQUIRED',
+          `Adapter ${answers.adapter} has no conventional unit-test command for this project.`,
+          'Re-run `crucible init --unit-command "<cmd>"` with the deterministic suite verify must run.',
+        );
+      }
       const adapterPackage = shippedAdapterPackage(answers.adapter);
       const report = await init(
         {
@@ -99,11 +110,52 @@ export function detectAnswers(root: string): InitAnswers {
       unitCommand: 'gradle test',
     };
   }
+  // P4R-13: a generic project with no first-party build file brings its own
+  // certified adapter through the explicit `adapter add` lifecycle first. Init
+  // then configures that one human-pinned judge; it never guesses or installs one.
+  const pinned = explicitAdapterAnswers(root);
+  if (pinned !== undefined) return pinned;
   throw preconditionError(
     'NO_ADAPTER_DETECTED',
     'No supported first-party adapter was detected (expected pom.xml or build.gradle[.kts]).',
-    'Add a supported build file, or install a certified adapter explicitly with `crucible adapter add`.',
+    'Add a supported build file, or install a certified adapter explicitly with `crucible adapter add <manifest> <executable>` and re-run `crucible init --unit-command "<cmd>"`.',
   );
+}
+
+/** Answers for exactly one adapter already pinned by `crucible adapter add`. */
+function explicitAdapterAnswers(root: string): InitAnswers | undefined {
+  const lockPath = join(root, ADAPTER_LOCK_RELPATH);
+  if (!existsSync(lockPath)) return undefined;
+  const entries = Object.entries(loadAdapterLock(lockPath).adapters);
+  if (entries.length === 0) return undefined;
+  if (entries.length !== 1) {
+    throw invalidInputError(
+      'AMBIGUOUS_ADAPTER_PIN',
+      `${ADAPTER_LOCK_RELPATH} pins ${entries.length} adapters; init cannot choose a judge.`,
+      'Keep exactly one project adapter pinned, then re-run `crucible init`.',
+    );
+  }
+  const [name, pin] = entries[0]!;
+  if (
+    hashAdapterPackage(join(root, pin.manifest), join(root, pin.executable)) !== pin.content_hash
+  ) {
+    throw invalidInputError(
+      'ADAPTER_HASH_MISMATCH',
+      `Pinned adapter ${name} no longer matches its content hash; the judge bytes drifted.`,
+      'Restore the committed adapter files or re-pin them with `crucible adapter add`.',
+    );
+  }
+  const manifest = loadManifest(join(root, pin.manifest));
+  if (manifest.name !== name || manifest.version !== pin.version) {
+    throw invalidInputError(
+      'ADAPTER_PIN_MISMATCH',
+      `Adapter pin ${name}@${pin.version} identifies manifest ${manifest.name}@${manifest.version}.`,
+      'Restore the installed adapter package or re-pin it with `crucible adapter add`.',
+    );
+  }
+  // No first-party convention exists for a generic project's unit command:
+  // the operator must state it (`--unit-command` or the interactive prompt).
+  return { adapter: name, runners: [...manifest.runners], paths: ['**/*'], unitCommand: '' };
 }
 
 /** Locate first-party packaged bytes without importing adapter implementation code. */
