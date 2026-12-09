@@ -8,7 +8,10 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-export const RELEASE_BLOCKERS = ['core/test/p4r-13-generic-consumer.test.ts'];
+export const RELEASE_BLOCKERS = [
+  'core/test/p4r-13-generic-consumer.test.ts',
+  'core/test/p4r-14-spring-consumer.test.ts',
+];
 
 const scratch = mkdtempSync(join(tmpdir(), 'crucible-release-blockers-'));
 const reportPath = join(scratch, 'report.json');
