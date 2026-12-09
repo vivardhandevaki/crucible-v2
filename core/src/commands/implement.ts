@@ -105,7 +105,7 @@ export async function implement(
     throw preconditionError(
       'NO_CHANGE',
       `No change bundle found at ${changeRel}.`,
-      `Run \`crucible propose ${change} "<intent>"\` to scaffold the bundle first.`,
+      `Run \`.crucible/bin/crucible propose ${change}\` to scaffold the bundle first.`,
     );
   }
 
@@ -122,7 +122,7 @@ export async function implement(
     throw preconditionError(
       'APPROVAL_VOID',
       `Cannot implement ${change}: the approval is void — these sealed files changed or went missing since approval:\n${detail}`,
-      `Re-review and re-run \`crucible approve ${change}\` to re-seal, then \`crucible implement ${change}\`.`,
+      `Re-review and re-run \`.crucible/bin/crucible approve ${change}\` to re-seal, then \`.crucible/bin/crucible implement ${change}\`.`,
     );
   }
 
@@ -185,7 +185,7 @@ export async function implement(
     throw invalidInputError(
       'TASKS_NOT_GENERATED',
       `The implement role did not author ${join(changeRel, 'tasks.md')} — there is no work breakdown to implement against.`,
-      `Inspect the transcript at ${tasksTranscript} and re-run \`crucible implement ${change}\`.`,
+      `Inspect the transcript at ${tasksTranscript} and re-run \`.crucible/bin/crucible implement ${change}\`.`,
     );
   }
   appendStateEvent(
@@ -268,8 +268,8 @@ function escalationPendingError(change: string): CrucibleError {
     'ESCALATION_PENDING',
     `Cannot implement ${change}: an unresolved escalation is pending (escalation.yaml). ` +
       'The implement agent stopped on a decision that is not derivable from the approved spec.',
-    `Resolve it with \`crucible amend ${change}\` (pick an option / patch the spec), ` +
-      `then re-run \`crucible implement ${change}\`.`,
+    `Resolve it with \`.crucible/bin/crucible amend ${change}\` (pick an option / patch the spec), ` +
+      `then re-run \`.crucible/bin/crucible implement ${change}\`.`,
   );
 }
 

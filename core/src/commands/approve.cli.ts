@@ -69,7 +69,7 @@ function terminalDeps(approvedBy: string, resolve: ApproveDeps['resolve']): Appr
       throw preconditionError(
         'APPROVE_EDIT_UNAVAILABLE',
         'Inline approval edits are unavailable in the thin lifecycle.',
-        'Decline, revise the proposal in the active session, and re-run `crucible approve`.',
+        'Decline, revise the proposal in the active session, and re-run `.crucible/bin/crucible approve <change>`.',
       );
     },
     confirmDiff: async () => 'quit',

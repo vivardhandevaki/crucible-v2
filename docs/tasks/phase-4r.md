@@ -567,7 +567,9 @@ Non-scope: new product features, additional adapters, parked tier/routing/
 override/trajectory/mutation systems.
 
 Status: executable evidence green — `core/test/p4r-14-spring-consumer.test.ts`
-is a named release blocker. The init next-step and managed `AGENTS.md` text
-were corrected to the project-local launcher form (validation report U1/U2).
+is a named release blocker. The init next-step, managed `AGENTS.md` text, CLI
+hints, and `status` next-actions use the project-local launcher form, and the
+adapter-failure hint no longer blames the judge for project build errors
+(validation report U1–U4).
 The manual Codex walkthrough (`docs/phase-4r-validation-report.md` §3) is
 pending a human operator; PHASES marks Phase 4R done only after it is green.

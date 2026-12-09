@@ -28,7 +28,7 @@ export async function preflightAmendment(
     throw preconditionError(
       'NO_CHANGE',
       `No change bundle found at ${changeRel}.`,
-      `Run \`crucible propose ${options.change} "<intent>"\` to scaffold the bundle first.`,
+      `Run \`.crucible/bin/crucible propose ${options.change}\` to scaffold the bundle first.`,
     );
   }
   const approvalPath = join(changeDir, 'approval.yaml');
@@ -36,7 +36,7 @@ export async function preflightAmendment(
     throw preconditionError(
       'NO_APPROVAL',
       `Cannot amend ${options.change}: no approval.yaml exists in ${changeRel}.`,
-      `Run \`crucible approve ${options.change}\` before changing approved intent or oracle inputs.`,
+      `Run \`.crucible/bin/crucible approve ${options.change}\` before changing approved intent or oracle inputs.`,
     );
   }
 
@@ -46,8 +46,8 @@ export async function preflightAmendment(
       change: options.change,
       phase: 'no-amendment-needed',
       instruction:
-        `Approval is current. Ordinary implementation code and non-bound test fixes need no amendment; run \`crucible verify ${options.change}\`. ` +
-        `To change approved intent or oracle inputs, revise them in this active session, then run \`crucible amend ${options.change}\` again.`,
+        `Approval is current. Ordinary implementation code and non-bound test fixes need no amendment; run \`.crucible/bin/crucible verify ${options.change}\`. ` +
+        `To change approved intent or oracle inputs, revise them in this active session, then run \`.crucible/bin/crucible amend ${options.change}\` again.`,
     };
   }
 
@@ -61,7 +61,7 @@ export async function preflightAmendment(
       change: options.change,
       phase: 'ready-for-reseal',
       report: validation.report,
-      instruction: `Ask a human to run \`crucible approve --amend ${options.change}\` in a terminal.`,
+      instruction: `Ask a human to run \`.crucible/bin/crucible approve --amend ${options.change}\` in a terminal.`,
     };
   }
   return {
@@ -69,6 +69,6 @@ export async function preflightAmendment(
     change: options.change,
     phase: 'revise',
     report: validation.report,
-    instruction: `Revise the complete dependent intent/oracle bundle in this active session, then re-run \`crucible amend ${options.change}\`.`,
+    instruction: `Revise the complete dependent intent/oracle bundle in this active session, then re-run \`.crucible/bin/crucible amend ${options.change}\`.`,
   };
 }

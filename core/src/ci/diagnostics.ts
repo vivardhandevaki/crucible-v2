@@ -206,7 +206,7 @@ function diagnoseLocal(
       exact
         ? 'The installed advisory workflow matches the shipped path, bytes, and events.'
         : 'The local advisory workflow is absent, modified, or missing a required event.',
-      'Run `crucible doctor --yes` to restore the shipped advisory workflow.',
+      'Run `.crucible/bin/crucible doctor --yes` to restore the shipped advisory workflow.',
     ),
     capability(
       'latest-check',

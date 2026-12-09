@@ -72,7 +72,7 @@ export async function archive(options: ArchiveOptions, deps: ArchiveDeps): Promi
     throw preconditionError(
       'NO_CHANGE',
       `No change bundle found at ${changeRel}.`,
-      `Run \`crucible propose ${change} "<intent>"\` to scaffold the bundle first.`,
+      `Run \`.crucible/bin/crucible propose ${change}\` to scaffold the bundle first.`,
     );
   }
 
@@ -92,7 +92,7 @@ export async function archive(options: ArchiveOptions, deps: ArchiveDeps): Promi
     throw preconditionError(
       'BUNDLE_INVALID',
       `Cannot archive ${change}: the current schema-complete bundle or its bindings are invalid.`,
-      `Revise the reported artifacts, run \`crucible amend ${change}\` if sealed intent changed, then re-run \`crucible verify ${change}\`.`,
+      `Revise the reported artifacts, run \`.crucible/bin/crucible amend ${change}\` if sealed intent changed, then re-run \`.crucible/bin/crucible verify ${change}\`.`,
     );
   }
 
@@ -108,7 +108,7 @@ export async function archive(options: ArchiveOptions, deps: ArchiveDeps): Promi
     throw preconditionError(
       'TASKS_MISSING',
       `Cannot archive ${change}: post-approval artifact ${join(changeRel, tasks)} is missing or empty.`,
-      `Run \`crucible implement ${change}\` in the active session to author the implementation work breakdown, then verify again.`,
+      `Run \`.crucible/bin/crucible implement ${change}\` in the active session to author the implementation work breakdown, then verify again.`,
     );
   }
 
@@ -117,7 +117,7 @@ export async function archive(options: ArchiveOptions, deps: ArchiveDeps): Promi
     throw preconditionError(
       'NOT_APPROVED',
       `Change ${change} is not approved — only a sealed change can join the regression archive.`,
-      `Run \`crucible approve ${change}\` in a human terminal first.`,
+      `Run \`.crucible/bin/crucible approve ${change}\` in a human terminal first.`,
     );
   }
   const approval = loadApproval(approvalPath);
@@ -126,7 +126,7 @@ export async function archive(options: ArchiveOptions, deps: ArchiveDeps): Promi
     throw preconditionError(
       'SEAL_VOID',
       `The approval for ${change} is void — sealed files changed: ${seal.mismatches.join(', ')}.`,
-      `Run \`crucible amend ${change}\` and ask a human to re-seal, then verify again.`,
+      `Run \`.crucible/bin/crucible amend ${change}\` and ask a human to re-seal, then verify again.`,
     );
   }
 
@@ -138,7 +138,7 @@ export async function archive(options: ArchiveOptions, deps: ArchiveDeps): Promi
     throw preconditionError(
       'SCHEMA_ARTIFACT_UNSEALED',
       `Cannot archive ${change}: required approval inputs are absent from approval.yaml: ${unsealed.join(', ')}.`,
-      `Run \`crucible amend ${change}\` and ask a human to run \`crucible approve --amend ${change}\`.`,
+      `Run \`.crucible/bin/crucible amend ${change}\` and ask a human to run \`.crucible/bin/crucible approve --amend ${change}\`.`,
     );
   }
 
@@ -159,7 +159,7 @@ export async function archive(options: ArchiveOptions, deps: ArchiveDeps): Promi
     throw preconditionError(
       'VERIFY_RED',
       `Cannot archive ${change}: final deterministic verification is red.`,
-      `Fix the reported implementation or test failure, then re-run \`crucible verify ${change}\`.`,
+      `Fix the reported implementation or test failure, then re-run \`.crucible/bin/crucible verify ${change}\`.`,
     );
   }
 

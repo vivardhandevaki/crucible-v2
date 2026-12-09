@@ -78,7 +78,7 @@ export function parseState(text: string, source: string): State {
     throw invalidInputError(
       'INVALID_STATE',
       `${source}: state.yaml is not valid YAML — ${messageOf(cause)}`,
-      'state.yaml is a derived audit trail; run `crucible status` to reconcile it from the artifacts.',
+      'state.yaml is a derived audit trail; run `.crucible/bin/crucible status <change>` to reconcile it from the artifacts.',
     );
   }
   const result = stateSchema.safeParse(data);
@@ -88,7 +88,7 @@ export function parseState(text: string, source: string): State {
     throw invalidInputError(
       'INVALID_STATE',
       `${source}: state.yaml invalid — ${where}: ${issue.message}`,
-      'state.yaml is a derived audit trail; run `crucible status` to reconcile it from the artifacts.',
+      'state.yaml is a derived audit trail; run `.crucible/bin/crucible status <change>` to reconcile it from the artifacts.',
     );
   }
   return result.data;

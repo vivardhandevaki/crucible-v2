@@ -265,11 +265,11 @@ describe('propose — input validation and preconditions', () => {
     expect(events).toEqual([]);
   });
 
-  it('refuses when the change dir already exists (exit 2; points at --revise)', async () => {
+  it('refuses when the change dir already exists (exit 2; points at re-running propose)', async () => {
     cpSync(VALID_BUNDLE_DIR, join(scratch, CHANGE_REL), { recursive: true });
     const err = await catchCrucible(() => propose(options(), deps()));
     expect(err.exit).toBe(2);
-    expect(err.hint).toContain('--revise');
+    expect(err.hint).toContain(`.crucible/bin/crucible propose ${CHANGE}`);
     expect(events).toEqual([]);
   });
 

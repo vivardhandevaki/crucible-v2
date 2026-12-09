@@ -226,7 +226,7 @@ function assertRepositoryRoot(root: string): void {
     throw preconditionError(
       'FRAMEWORK_UPDATE_NOT_REPOSITORY_ROOT',
       `${root} is not the root of a Git working tree.`,
-      'Run `crucible framework update` from the governed repository root.',
+      'Run `.crucible/bin/crucible framework update` from the governed repository root.',
     );
   }
 }
@@ -380,7 +380,7 @@ function applyTransition(
         `Framework transition failed and was rolled back: ${
           isCrucibleError(cause) ? `${cause.code}: ${cause.message}` : messageOf(cause)
         }`,
-        'Fix the cause and re-run `crucible framework update`; no managed byte changed.',
+        'Fix the cause and re-run `.crucible/bin/crucible framework update`; no managed byte changed.',
       );
     }
   } finally {
@@ -468,6 +468,6 @@ function fail(code: string, message: string): never {
   throw invalidInputError(
     code,
     message,
-    'Stage the transition with `crucible framework update` in its own commit and PR.',
+    'Stage the transition with `.crucible/bin/crucible framework update` in its own commit and PR.',
   );
 }

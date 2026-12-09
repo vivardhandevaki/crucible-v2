@@ -110,7 +110,7 @@ export async function amend(options: AmendOptions, deps: AmendDeps): Promise<Ame
     throw preconditionError(
       'NO_CHANGE',
       `No change bundle found at ${changeRel}.`,
-      `Run \`crucible propose ${change} "<intent>"\` to scaffold the bundle first.`,
+      `Run \`.crucible/bin/crucible propose ${change}\` to scaffold the bundle first.`,
     );
   }
 
@@ -119,7 +119,7 @@ export async function amend(options: AmendOptions, deps: AmendDeps): Promise<Ame
     throw preconditionError(
       'NO_RESOLUTION',
       'An amend must state the resolution — which escalation option to take, or the spec fix to apply.',
-      `Run \`crucible amend ${change} "<the option or fix>"\`.`,
+      `Run \`.crucible/bin/crucible amend ${change}\`.`,
     );
   }
 

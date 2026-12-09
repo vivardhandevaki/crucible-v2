@@ -72,7 +72,7 @@ export async function override(
     throw preconditionError(
       'NO_CHANGE',
       `No change bundle found at ${changeRel}.`,
-      `Run \`crucible propose ${change} "<intent>"\` to scaffold the bundle first.`,
+      `Run \`.crucible/bin/crucible propose ${change}\` to scaffold the bundle first.`,
     );
   }
 
@@ -83,7 +83,7 @@ export async function override(
     throw preconditionError(
       'NO_REASON',
       'An override must state a reason — it is recorded and files a ratchet issue.',
-      `Run \`crucible override ${change} "<reason>"\` with a non-empty reason.`,
+      `Run \`.crucible/bin/crucible override ${change} "<reason>"\` with a non-empty reason.`,
     );
   }
 

@@ -193,7 +193,7 @@ export function readChangeType(changeDir: string): ChangeType {
     throw invalidInputError(
       'INVALID_OPENSPEC_YAML',
       `${path}: is not valid YAML — ${cause instanceof Error ? cause.message : String(cause)}`,
-      'Restore the change dir with `crucible propose` (it writes a valid .openspec.yaml).',
+      'Restore the change dir with `.crucible/bin/crucible propose <change>` (it writes a valid .openspec.yaml).',
     );
   }
   const schema =
@@ -203,7 +203,7 @@ export function readChangeType(changeDir: string): ChangeType {
     throw invalidInputError(
       'INVALID_OPENSPEC_YAML',
       `${path}: \`schema\` must be a string, got ${typeof schema}.`,
-      'Restore the change dir with `crucible propose` (it writes a valid .openspec.yaml).',
+      'Restore the change dir with `.crucible/bin/crucible propose <change>` (it writes a valid .openspec.yaml).',
     );
   }
   return typeForSchema(schema);

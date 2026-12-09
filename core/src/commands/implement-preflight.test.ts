@@ -74,7 +74,7 @@ describe('P4R-05 implement preflight', () => {
       phase: 'approved',
       instruction:
         `Approval is current. First author ${join(CHANGE_REL, 'tasks.md')}; then implement code and ordinary tests. ` +
-        `Do not edit sealed artifacts or bound oracle tests. Run \`crucible verify ${CHANGE}\` after each change.`,
+        `Do not edit sealed artifacts or bound oracle tests. Run \`.crucible/bin/crucible verify ${CHANGE}\` after each change.`,
     });
   });
 });

@@ -95,7 +95,7 @@ export function loadProposal(path: string): Proposal {
       throw preconditionError(
         'NO_PROPOSAL',
         `No proposal found at ${path}.`,
-        'Run `crucible propose` to scaffold the change bundle.',
+        'Run `.crucible/bin/crucible propose <change>` to scaffold the change bundle.',
       );
     }
     throw invalidInputError(

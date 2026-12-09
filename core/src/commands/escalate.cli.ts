@@ -52,7 +52,7 @@ export function registerEscalate(program: Command): void {
         process.stdout.write(`Escalation filed for ${change}: ${result.path}\n`);
         process.stdout.write(`  question: ${result.question}\n`);
         process.stdout.write(
-          `  implement is now halted; resolve with \`crucible amend ${change}\` to resume.\n`,
+          `  implement is now halted; resolve with \`.crucible/bin/crucible amend ${change}\` to resume.\n`,
         );
       },
     );

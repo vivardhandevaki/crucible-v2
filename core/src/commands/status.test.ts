@@ -92,14 +92,14 @@ describe('status — derives phase + next command at each fixture stage (design 
   it('proposed: bundle parses, no seal → approve is next', () => {
     const report = status(options(), deps());
     expect(report.phase).toBe('proposed');
-    expect(report.next).toBe(`crucible approve ${CHANGE}`);
+    expect(report.next).toBe(`.crucible/bin/crucible approve ${CHANGE}`);
   });
 
   it('approved: valid seal, no tasks.md → implement is next', () => {
     sealApproval();
     const report = status(options(), deps());
     expect(report.phase).toBe('approved');
-    expect(report.next).toBe(`crucible implement ${CHANGE}`);
+    expect(report.next).toBe(`.crucible/bin/crucible implement ${CHANGE}`);
   });
 
   it('implemented: valid seal + tasks.md → verify is next', () => {
@@ -107,7 +107,7 @@ describe('status — derives phase + next command at each fixture stage (design 
     writeTasks();
     const report = status(options(), deps());
     expect(report.phase).toBe('implemented');
-    expect(report.next).toBe(`crucible verify ${CHANGE}`);
+    expect(report.next).toBe(`.crucible/bin/crucible verify ${CHANGE}`);
   });
 
   it('approval-void: a sealed file changed since approval → amend, mismatch named', () => {
@@ -117,7 +117,7 @@ describe('status — derives phase + next command at each fixture stage (design 
     writeFileSync(proposal, readFileSync(proposal, 'utf8') + '\nedited after approval\n', 'utf8');
     const report = status(options(), deps());
     expect(report.phase).toBe('approval-void');
-    expect(report.next).toBe(`crucible amend ${CHANGE}`);
+    expect(report.next).toBe(`.crucible/bin/crucible amend ${CHANGE}`);
     expect(report.voidMismatches).toContain(PROPOSAL_REL);
   });
 });
@@ -142,7 +142,7 @@ describe('P4R-02 status — interrupted active sessions resume from artifacts on
     const report = status(options(), deps());
 
     expect(report.phase).toBe('proposed');
-    expect(report.next).toBe(`crucible approve ${CHANGE}`);
+    expect(report.next).toBe(`.crucible/bin/crucible approve ${CHANGE}`);
     expect(existsSync(join(scratch, STATE_REL))).toBe(false);
   });
 });

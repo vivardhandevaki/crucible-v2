@@ -30,7 +30,7 @@ export function preflightImplementation(options: {
     throw preconditionError(
       'NO_CHANGE',
       `No change bundle found at ${changeRel}.`,
-      `Run \`crucible propose ${options.change} "<intent>"\` to scaffold the bundle first.`,
+      `Run \`.crucible/bin/crucible propose ${options.change}\` to scaffold the bundle first.`,
     );
   }
 
@@ -39,7 +39,7 @@ export function preflightImplementation(options: {
     throw preconditionError(
       'NO_APPROVAL',
       `Cannot implement ${options.change}: no approval.yaml exists in ${changeRel}.`,
-      `Run \`crucible approve ${options.change}\` to seal the reviewed bundle before implementing.`,
+      `Run \`.crucible/bin/crucible approve ${options.change}\` to seal the reviewed bundle before implementing.`,
     );
   }
   const approval = loadApproval(approvalPath);
@@ -50,7 +50,7 @@ export function preflightImplementation(options: {
       `Cannot implement ${options.change}: the approval is void — these sealed files changed or went missing since approval:\n${verdict.mismatches
         .map((path) => `  ✗ ${path}`)
         .join('\n')}`,
-      `Run \`crucible amend ${options.change}\` when intent or oracle bytes changed; otherwise restore the sealed bytes, then run \`crucible implement ${options.change}\`.`,
+      `Run \`.crucible/bin/crucible amend ${options.change}\` when intent or oracle bytes changed; otherwise restore the sealed bytes, then run \`.crucible/bin/crucible implement ${options.change}\`.`,
     );
   }
 
@@ -62,7 +62,7 @@ export function preflightImplementation(options: {
     change: options.change,
     phase: hasTasks ? 'implemented' : 'approved',
     instruction: hasTasks
-      ? `Approval is current. Continue implementation code and ordinary tests without editing sealed artifacts or bound oracle tests. Run \`crucible verify ${options.change}\` after each change.`
-      : `Approval is current. First author ${tasksRel}; then implement code and ordinary tests. Do not edit sealed artifacts or bound oracle tests. Run \`crucible verify ${options.change}\` after each change.`,
+      ? `Approval is current. Continue implementation code and ordinary tests without editing sealed artifacts or bound oracle tests. Run \`.crucible/bin/crucible verify ${options.change}\` after each change.`
+      : `Approval is current. First author ${tasksRel}; then implement code and ordinary tests. Do not edit sealed artifacts or bound oracle tests. Run \`.crucible/bin/crucible verify ${options.change}\` after each change.`,
   };
 }

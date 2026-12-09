@@ -72,7 +72,7 @@ export async function validateProposalBundle(
     throw preconditionError(
       'NO_PROPOSAL_BUNDLE',
       `No OpenSpec proposal bundle found at ${changeRel}.`,
-      `Create it with the packaged OpenSpec workflow, author its artifacts in this active session, then re-run \`crucible propose ${options.change}\`.`,
+      `Create it with the packaged OpenSpec workflow, author its artifacts in this active session, then re-run \`.crucible/bin/crucible propose ${options.change}\`.`,
     );
   }
 
@@ -162,8 +162,8 @@ export async function validateProposalBundle(
     approvalCandidates: [...candidates].sort(),
     reviseInstruction:
       phase === 'ready-for-approval'
-        ? `Proposal is ready for human approval: run \`crucible approve ${options.change}\` outside the agent session.`
-        : `Revise ${firstFailure(finalReport)} in this active session, then re-run \`crucible propose ${options.change}\`.`,
+        ? `Proposal is ready for human approval: run \`.crucible/bin/crucible approve ${options.change}\` outside the agent session.`
+        : `Revise ${firstFailure(finalReport)} in this active session, then re-run \`.crucible/bin/crucible propose ${options.change}\`.`,
   };
 }
 
@@ -350,7 +350,7 @@ export function loadRequirementsForType(
       throw preconditionError(
         'NO_SPEC_DELTA',
         `No spec delta found under ${join(changeRel, 'specs')}.`,
-        'Run `crucible propose` to scaffold the change bundle with a spec delta.',
+        'Run `.crucible/bin/crucible propose <change>` to scaffold the change bundle with a spec delta.',
       );
     }
     return [];
@@ -422,7 +422,7 @@ export async function computeHashScope(
         throw preconditionError(
           'UNRESOLVED_TARGET_FILE',
           `Cannot seal: bound target ${target} did not resolve to a file to seal.`,
-          'Re-run `crucible propose --revise` so every oracle binds an addressable test.',
+          'Re-run `.crucible/bin/crucible propose <change>` so every oracle binds an addressable test.',
         );
       }
       covered.add(resolution.targetFile);

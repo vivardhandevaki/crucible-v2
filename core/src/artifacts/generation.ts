@@ -125,7 +125,7 @@ export function parseGeneration(text: string, source: string): Generation {
     throw invalidInputError(
       'INVALID_GENERATION',
       `${source}: generation.yaml is not valid YAML — ${messageOf(cause)}`,
-      'Do not hand-edit generation.yaml; re-run `crucible propose --revise` to regenerate.',
+      'Do not hand-edit generation.yaml; re-run `.crucible/bin/crucible propose <change>` to regenerate.',
     );
   }
   const result = generationSchema.safeParse(data);
@@ -135,7 +135,7 @@ export function parseGeneration(text: string, source: string): Generation {
     throw invalidInputError(
       'INVALID_GENERATION',
       `${source}: generation.yaml invalid — ${where}: ${issue.message}`,
-      'Do not hand-edit generation.yaml; re-run `crucible propose --revise` to regenerate.',
+      'Do not hand-edit generation.yaml; re-run `.crucible/bin/crucible propose <change>` to regenerate.',
     );
   }
   return result.data;
