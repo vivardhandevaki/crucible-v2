@@ -86,7 +86,7 @@ export async function escalate(
     throw preconditionError(
       'NO_CHANGE',
       `No change bundle found at ${changeRel}.`,
-      `Run \`crucible propose ${change} "<intent>"\` to scaffold the bundle first.`,
+      `Run \`.crucible/bin/crucible propose ${change}\` to scaffold the bundle first.`,
     );
   }
 
@@ -97,7 +97,7 @@ export async function escalate(
     throw preconditionError(
       'NO_QUESTION',
       'An escalation must state the ambiguity — the question the human must resolve.',
-      `Run \`crucible escalate ${change} --question "<what is underspecified>" --option "<a>" --option "<b>"\`.`,
+      `Run \`.crucible/bin/crucible escalate ${change} --question "<what is underspecified>" --option "<a>" --option "<b>"\`.`,
     );
   }
 
@@ -108,7 +108,7 @@ export async function escalate(
     throw preconditionError(
       'NO_OPTIONS',
       'An escalation must offer at least one candidate resolution (--option).',
-      `Run \`crucible escalate ${change} --question "..." --option "<a>" --option "<b>"\`.`,
+      `Run \`.crucible/bin/crucible escalate ${change} --question "..." --option "<a>" --option "<b>"\`.`,
     );
   }
 

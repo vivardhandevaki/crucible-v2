@@ -81,7 +81,7 @@ export function parseEscalation(text: string, source: string): Escalation {
     throw invalidInputError(
       'INVALID_ESCALATION',
       `${source}: escalation.yaml is not valid YAML — ${messageOf(cause)}`,
-      'Do not hand-edit escalation.yaml; resolve it with `crucible amend <change>`.',
+      'Do not hand-edit escalation.yaml; resolve it with `.crucible/bin/crucible amend <change>`.',
     );
   }
   const result = escalationSchema.safeParse(data);
@@ -91,7 +91,7 @@ export function parseEscalation(text: string, source: string): Escalation {
     throw invalidInputError(
       'INVALID_ESCALATION',
       `${source}: escalation.yaml invalid — ${where}: ${issue.message}`,
-      'Do not hand-edit escalation.yaml; resolve it with `crucible amend <change>`.',
+      'Do not hand-edit escalation.yaml; resolve it with `.crucible/bin/crucible amend <change>`.',
     );
   }
   return result.data;

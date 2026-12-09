@@ -173,7 +173,7 @@ function validateBundle(changeDir: string): void {
     throw preconditionError(
       'NO_SPEC_DELTA',
       `No spec delta found under ${join(relative(process.cwd(), changeDir), 'specs')}.`,
-      'Run `crucible propose` to scaffold the change bundle with a spec delta.',
+      'Run `.crucible/bin/crucible propose <change>` to scaffold the change bundle with a spec delta.',
     );
   }
   for (const file of specFiles) loadSpecDelta(file);
@@ -184,15 +184,15 @@ function validateBundle(changeDir: string): void {
 function nextCommand(phase: StatusPhase, change: string): string {
   switch (phase) {
     case 'absent':
-      return `crucible propose ${change}`;
+      return `.crucible/bin/crucible propose ${change}`;
     case 'proposed':
-      return `crucible approve ${change}`;
+      return `.crucible/bin/crucible approve ${change}`;
     case 'approval-void':
-      return `crucible amend ${change}`;
+      return `.crucible/bin/crucible amend ${change}`;
     case 'approved':
-      return `crucible implement ${change}`;
+      return `.crucible/bin/crucible implement ${change}`;
     case 'implemented':
-      return `crucible verify ${change}`;
+      return `.crucible/bin/crucible verify ${change}`;
   }
 }
 

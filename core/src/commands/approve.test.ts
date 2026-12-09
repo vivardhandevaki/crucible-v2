@@ -477,7 +477,7 @@ describe('approve — staleness gate (charter §Editing Artifacts; P2-05)', () =
     expect(err.code).toBe('BUNDLE_STALE');
     expect(err.message).toContain('design.md');
     // The teaching hint names both escape hatches.
-    expect(err.hint).toContain('--revise');
+    expect(err.hint).toContain(`.crucible/bin/crucible propose ${CHANGE}`);
     expect(err.hint).toContain('--confirm-consistency');
     expect(existsSync(approvalPath(scratch))).toBe(false);
   });

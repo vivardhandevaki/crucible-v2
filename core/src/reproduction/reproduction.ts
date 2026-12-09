@@ -109,7 +109,7 @@ function distinctTargetFiles(resolutions: readonly TargetResolution[]): string[]
       throw invalidInputError(
         'UNRESOLVED_REPRODUCTION_TARGET',
         `Cannot run the reproduction check: target ${r.target} did not resolve to a test file to carry onto the merge-base.`,
-        'Ensure every `reproduces: true` oracle binds an addressable test (crucible propose --revise).',
+        'Ensure every `reproduces: true` oracle binds an addressable test (`.crucible/bin/crucible propose <change>`).',
       );
     }
     files.add(r.targetFile);

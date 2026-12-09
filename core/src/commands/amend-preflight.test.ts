@@ -117,7 +117,7 @@ describe('P4R-06 amendment preflight', () => {
     expect(result.phase).toBe('ready-for-reseal');
     expect(result.report?.verdict).toBe('pass');
     expect(result.instruction).toBe(
-      `Ask a human to run \`crucible approve --amend ${CHANGE}\` in a terminal.`,
+      `Ask a human to run \`.crucible/bin/crucible approve --amend ${CHANGE}\` in a terminal.`,
     );
   });
 

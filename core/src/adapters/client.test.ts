@@ -202,6 +202,28 @@ describe('adapter client — fail-closed transport (each → exit 3)', () => {
     );
   });
 
+  it('a non-zero exit hint points at the adapter message first, not only the judge bytes (U4)', async () => {
+    // A project build failure (e.g. a Java compile error during discovery)
+    // arrives as a non-zero adapter exit. The hint must not presume the judge
+    // is broken; it directs the reader to the reported cause.
+    const exec: AdapterExec = () =>
+      Promise.resolve({
+        stdout: '',
+        stderr: '`mvn test-compile` failed (exit 1): COMPILATION ERROR',
+        code: 1,
+        timedOut: false,
+      });
+    const client = stubbedClient(exec);
+    const error: unknown = await client.resolve(['t-a']).catch((err: unknown) => err);
+    expect(isCrucibleError(error) && error.code).toBe('ADAPTER_TRANSPORT');
+    if (!isCrucibleError(error)) return;
+    expect(error.message).toContain('COMPILATION ERROR');
+    expect(error.hint).toMatch(/project/i);
+    expect(error.hint).toMatch(/build|compile/i);
+    expect(error.hint).not.toMatch(/^The adapter is part of the TCB/);
+    expect(error.hint).toMatch(/fails closed/);
+  });
+
   it('adapter timeout → exit 3', async () => {
     const exec: AdapterExec = () =>
       Promise.resolve({ stdout: '', stderr: '', code: null, timedOut: true });

@@ -200,7 +200,7 @@ export function loadOracles(path: string): Oracle[] {
       throw preconditionError(
         'NO_ORACLES',
         `No oracles.md found at ${path}.`,
-        'Run `crucible propose` to scaffold the change bundle.',
+        'Run `.crucible/bin/crucible propose <change>` to scaffold the change bundle.',
       );
     }
     throw invalidInputError(

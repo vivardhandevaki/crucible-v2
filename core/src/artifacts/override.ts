@@ -74,7 +74,7 @@ export function buildOverride(meta: OverrideMeta): Override {
 export function buildRatchetIssue(override: Override): RatchetIssue {
   const title = `crucible override: ${override.change} needs a retroactive proposal`;
   const body = [
-    `A gate bypass was recorded for change \`${override.change}\` via \`crucible override\`.`,
+    `A gate bypass was recorded for change \`${override.change}\` via \`.crucible/bin/crucible override\`.`,
     '',
     `**Reason:** ${override.reason}`,
     `**Overridden by:** ${override.created_by}`,
@@ -101,7 +101,7 @@ export function parseOverride(text: string, source: string): Override {
     throw invalidInputError(
       'INVALID_OVERRIDE',
       `${source}: override.yaml is not valid YAML — ${messageOf(cause)}`,
-      'Do not hand-edit override.yaml; re-run `crucible override <change> "<reason>"`.',
+      'Do not hand-edit override.yaml; re-run `.crucible/bin/crucible override <change> "<reason>"`.',
     );
   }
   const result = overrideSchema.safeParse(data);
@@ -111,7 +111,7 @@ export function parseOverride(text: string, source: string): Override {
     throw invalidInputError(
       'INVALID_OVERRIDE',
       `${source}: override.yaml invalid — ${where}: ${issue.message}`,
-      'Do not hand-edit override.yaml; re-run `crucible override <change> "<reason>"`.',
+      'Do not hand-edit override.yaml; re-run `.crucible/bin/crucible override <change> "<reason>"`.',
     );
   }
   return result.data;
@@ -127,7 +127,7 @@ export function loadOverride(path: string): Override {
       throw preconditionError(
         'NO_OVERRIDE',
         `No override.yaml found at ${path}.`,
-        'Run `crucible override <change> "<reason>"` to record a gate bypass.',
+        'Run `.crucible/bin/crucible override <change> "<reason>"` to record a gate bypass.',
       );
     }
     throw invalidInputError(

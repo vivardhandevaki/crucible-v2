@@ -270,7 +270,8 @@ function transportError(manifest: AdapterManifest, verb: AdapterVerb, detail: st
   return invalidInputError(
     'ADAPTER_TRANSPORT',
     `adapter '${manifest.name}' (${verb}): ${detail}`,
-    'The adapter is part of the TCB; a broken judge fails closed. Check the adapter binary and its pin.',
+    'Read the adapter message above. A project build or compile failure it reports is fixed in the project; ' +
+      'otherwise check the adapter binary and its pin. Either way the judge fails closed — nothing passed.',
   );
 }
 

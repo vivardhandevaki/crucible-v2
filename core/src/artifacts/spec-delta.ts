@@ -90,7 +90,7 @@ export function loadSpecDelta(path: string): SpecRequirement[] {
       throw preconditionError(
         'NO_SPEC_DELTA',
         `No spec delta found at ${path}.`,
-        'Run `crucible propose` to scaffold the change bundle.',
+        'Run `.crucible/bin/crucible propose <change>` to scaffold the change bundle.',
       );
     }
     throw invalidInputError(

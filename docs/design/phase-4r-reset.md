@@ -236,6 +236,16 @@ consumer, and every OpenSpec child runs with telemetry disabled so the judge is
 offline and its JSON output uncorrupted. Rationale: the first real-Git generic
 consumer could not initialize or archive from packaged bytes without them.
 
+*P4R-14 amendment:* `init`'s next step and the managed `AGENTS.md` block name
+only the generated skills and the project-local launcher form
+(`.crucible/bin/crucible <verb> <change>`, including `archive`) and state that
+approval happens in a separate terminal. Rationale: the Spring consumer
+walkthrough otherwise starts from an ambient `crucible` that does not exist and
+a `propose` intent argument the command does not accept. The same rule holds for every
+CLI hint and `status` next-action, and a non-zero adapter exit's hint points at
+the adapter's reported cause (often a project build failure) rather than
+presuming the judge is broken; the failure remains fail-closed.
+
 Framework core never imports a test framework.  Adapters remain separate JSON
 executables.  The P4 Maven/Gradle dependency-backed discovery fix may be ported
 only through the java-junit task's focused conformance, failure, no-test-

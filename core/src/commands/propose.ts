@@ -123,7 +123,7 @@ export async function propose(options: ProposeOptions, deps: ProposeDeps): Promi
     throw invalidInputError(
       'INVALID_CHANGE_NAME',
       `Invalid change name \`${change}\`: must be lowercase kebab-case and not start with a digit (OpenSpec rule).`,
-      'Pick a name like `add-rate-limit` and re-run `crucible propose`.',
+      'Pick a name like `add-rate-limit` and re-run `.crucible/bin/crucible propose <change>`.',
     );
   }
   if (intent.trim().length === 0) {
@@ -132,9 +132,7 @@ export async function propose(options: ProposeOptions, deps: ProposeDeps): Promi
       revise
         ? 'The revision instruction is empty — `--revise` would have nothing to change.'
         : 'The intent text is empty — the propose session would have nothing to specify.',
-      revise
-        ? `Re-run \`crucible propose ${change} --revise "<what to change>"\`.`
-        : `Re-run \`crucible propose ${change} "<what should change and why>"\`.`,
+      `Re-run \`.crucible/bin/crucible propose ${change}\`.`,
     );
   }
 
@@ -146,21 +144,21 @@ export async function propose(options: ProposeOptions, deps: ProposeDeps): Promi
       throw preconditionError(
         'NO_CHANGE',
         `No change bundle found at ${changeRel} to revise.`,
-        `Run \`crucible propose ${change} "<intent>"\` to scaffold the bundle first.`,
+        `Run \`.crucible/bin/crucible propose ${change}\` to scaffold the bundle first.`,
       );
     }
     if (existsSync(join(changeDir, 'approval.yaml'))) {
       throw preconditionError(
         'ALREADY_APPROVED',
         `Change ${change} is already approved — \`--revise\` only edits pre-approval bundles.`,
-        `Post-approval spec fixes go through \`crucible amend ${change}\` (re-seals the delta).`,
+        `Post-approval spec fixes go through \`.crucible/bin/crucible amend ${change}\` (re-seals the delta).`,
       );
     }
   } else if (existsSync(changeDir)) {
     throw preconditionError(
       'CHANGE_EXISTS',
       `Change ${change} already exists at ${changeRel}.`,
-      `Pre-approval, revise it coherently with \`crucible propose ${change} --revise "<fix>"\`. To re-propose from scratch, remove the change dir first.`,
+      `Pre-approval, revise it coherently with \`.crucible/bin/crucible propose ${change}\`. To re-propose from scratch, remove the change dir first.`,
     );
   }
 

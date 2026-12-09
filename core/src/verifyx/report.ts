@@ -427,7 +427,7 @@ export function trajectoryStamp(localVerifyRan: boolean): TrajectoryReport {
           {
             code: 'LOCAL_VERIFY_NOT_RUN',
             message:
-              'no local `crucible verify` was recorded in state before push, but crucible.yaml ' +
+              'no local `.crucible/bin/crucible verify` was recorded in state before push, but crucible.yaml ' +
               'sets trajectory.require_local_verify — run verify locally before pushing ' +
               '(advisory only: trajectory checks are parked, this never blocks the merge)',
           },

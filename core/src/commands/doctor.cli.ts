@@ -57,7 +57,7 @@ export function registerDoctor(program: Command): void {
       if (opts.ciObservation) {
         throw invalidInputError(
           'CI_OBSERVATION_WITHOUT_DIAGNOSTIC',
-          '--ci-observation is valid only with `crucible doctor --ci`.',
+          '--ci-observation is valid only with `.crucible/bin/crucible doctor --ci`.',
           'Add --ci, or omit --ci-observation for the ordinary installation doctor.',
         );
       }
@@ -237,7 +237,7 @@ function renderReport(report: DoctorReport): string {
   lines.push(
     fixed > 0 ? `Applied ${fixed} fix(es).` : 'No fixes applied.',
     unresolvedDrift > 0
-      ? `${unresolvedDrift} drift finding(s) remain — accept the fix, or \`crucible doctor --yes\` to apply all.`
+      ? `${unresolvedDrift} drift finding(s) remain — accept the fix, or \`.crucible/bin/crucible doctor --yes\` to apply all.`
       : 'No drift remains.',
   );
   return lines.join('\n') + '\n';

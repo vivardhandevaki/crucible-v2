@@ -8,6 +8,7 @@ todo, or the file collects zero tests — missing evidence is red (Phase 4R §14
 | Blocker | Exact command | Evidence |
 | --- | --- | --- |
 | P4R-13 generic consumer lifecycle | `npm run test:release-blockers` | `core/test/p4r-13-generic-consumer.test.ts` |
+| P4R-14 Spring Boot/JUnit consumer lifecycle | `npm run test:release-blockers` | `core/test/p4r-14-spring-consumer.test.ts` |
 
 `npm run test:release-blockers` first runs `npm run build && npm run package`,
 then drives the packaged `core/package` bytes. Framework CI runs the same
@@ -43,3 +44,37 @@ no API key.
 The generic stub judge reports the declarative status in `tests.json`; the
 oracle test code's real behavior is exercised by the consumer's ordinary suite.
 Adapter-executed red/green oracle evidence is P4R-14's Spring/JUnit consumer.
+
+## P4R-14 Spring Boot/JUnit consumer lifecycle
+
+The same single-branch lifecycle and process discipline as P4R-13, on a
+disposable real-Git copy of `fixtures/spring-hello-world` (Spring Boot 3.4 /
+Maven / JDK 17). It requires `java` and `mvn` on PATH; framework CI provisions
+Temurin 17 and the Maven cache. The isolated `HOME` carries only a Maven
+`settings.xml` that reuses the host's local artifact repository (override with
+`CRUCIBLE_MAVEN_REPO`); no other user configuration leaks in.
+
+1. `init --yes` discovers `pom.xml`, selects the first-party `java-junit`
+   adapter, pins the release's packaged adapter bytes, and defaults the unit
+   command to `mvn test`; init's next step and the managed `AGENTS.md` block
+   name only project-local launcher commands. The project adds a `decisions`
+   schema extension.
+2. Feature branch: `propose` scaffold → author artifacts, custom artifact, and a
+   dependency-backed `@SpringBootTest` JUnit oracle → `propose` validates.
+3. Human `approve`; `implement` preflight; `verify` is **red** because the
+   adapter executed the oracle against the unimplemented service
+   (`<target>=fail`); implement service + ordinary JUnit test; `verify` green
+   (suites, oracles, approval, traceability); `archive` moves the complete
+   change byte-for-byte.
+4. PR-shaped `ci verify` from exact base B judges exact candidate H green.
+5. Merge; a second change (`greet-by-name`) is red on base, green after
+   implementation, and goes red on the **regression** check when the first
+   change's archived Spring oracle is broken; archive; PR verify green.
+
+Independently red and attributable: missing approval; a `@Disabled` oracle
+(executed `skip`, plus the broken seal); a Java compile error (exit 3,
+`ADAPTER_TRANSPORT` naming `mvn test-compile` and the source file, no report);
+an ordinary JUnit failure (`suites` only); `mvn` absent from PATH (fails closed,
+names the tool); and in PR verify, sealed-oracle drift, a missing archive, and a
+candidate that weakens its unit command and swaps adapter bytes while broken
+(exact B's config and pinned adapter still judge it red).

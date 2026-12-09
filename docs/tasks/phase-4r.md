@@ -1,8 +1,11 @@
 # Tasks — Phase 4R Reset
 
 > **Status: ratified 2026-08-24.** P4R-00 and P4R-01 establish the design and
-> historical reset boundary. P4R-00 through P4R-13 are implemented;
-> P4R-14 remains.
+> historical reset boundary. P4R-00 through P4R-13 are implemented.
+> P4R-14's executable Spring/JUnit consumer and validation report are
+> implemented; its manual Codex walkthrough remains, and Phase 4R exit waits on it.
+> P4R-14A (Codex-discoverable skills) and P4R-14B (shipped CI workflows) must land
+> before that walkthrough.
 > Test-first and commit-at-every-green-step remain law.
 
 Each task is one focused session unless its own delivery protocol explicitly
@@ -564,3 +567,149 @@ Acceptance:
 
 Non-scope: new product features, additional adapters, parked tier/routing/
 override/trajectory/mutation systems.
+
+Status: executable evidence green — `core/test/p4r-14-spring-consumer.test.ts`
+is a named release blocker. The init next-step, managed `AGENTS.md` text, CLI
+hints, and `status` next-actions use the project-local launcher form, and the
+adapter-failure hint no longer blames the judge for project build errors
+(validation report U1–U4).
+The manual Codex walkthrough (`docs/phase-4r-validation-report.md` §3) is
+pending a human operator; PHASES marks Phase 4R done only after it is green.
+
+### P4R-14A · Codex-discoverable generated skills
+
+Tier: Opus / Terra
+
+Depends: P4R-02, P4R-14 (found by its manual walkthrough, finding U7)
+
+Reads: design §3 (skills/commands); `core/src/commands/init.ts` and
+`core/src/skills/`; the installed Codex CLI's skill discovery rules.
+
+Problem: Codex CLI 0.175.0 cannot invoke any generated Crucible skill. `init`
+writes `.codex/skills/<name>/SKILL.md`, but Codex discovers repository skills
+under `.agents/skills/` (user skills under `~/.codex/skills/`), and every
+`SKILL.md` lacks the required YAML frontmatter (`name`, `description`). Claude
+Code commands (`.claude/commands/`) are unaffected.
+
+Delivers: `init` (and `doctor` repair) generates Codex skills at
+`.agents/skills/crucible-<verb>/SKILL.md` with `name` and `description`
+frontmatter derived from the same provider-neutral definition; existing
+`.codex/skills/crucible-*` output is migrated or removed without touching
+non-Crucible skills; docs and the site's "Run it yourself" section name the new
+path.
+
+Acceptance:
+
+- a failing test proves every generated Codex skill is at the discovered path
+  and passes Codex's skill validation rules (frontmatter present, `name`
+  matches the directory, non-empty `description`);
+- re-running `init` on a project initialized with `.codex/skills/` leaves only
+  the discovered layout and preserves unrelated user skills;
+- P4R-13/14 release blockers stay green, and their skill assertions use the new
+  path;
+- a manual check confirms Codex lists `crucible-propose` in the initialized
+  project before the P4R-14 walkthrough is re-run from a fresh project.
+
+Non-scope: changing skill wording or workflow; other agent surfaces.
+
+Status: open — blocks the P4R-14 manual Codex walkthrough.
+
+### P4R-14B · Shipped CI workflows run on real GitHub
+
+Tier: Opus / Terra
+
+Depends: P4R-10, P4R-11, P4R-14 (found by its manual walkthrough, finding U14)
+
+Reads: design §10; `docs/design/p4r-10-target-owned-ci.md`; `ci-templates/`;
+`docs/ci.md`.
+
+Problem: every shipped workflow derives B/H identities from
+`EVENT_PATH: ${{ github.event_path }}`. On a real `pull_request` run that value
+was empty, the identity step threw `ENOENT … open ''`, and no verification ran.
+The release blockers invoke `ci verify` directly and never execute the
+workflow steps, so the shipped CI was never proven on GitHub.
+
+Delivers: `crucible.yml`, `crucible-required.yml`, and `crucible-ai-review.yml`
+read the event payload from the runner-provided `GITHUB_EVENT_PATH` and fail
+closed with a named error if it is missing or unreadable; `init`/`doctor`
+install and repair the corrected advisory workflow.
+
+Acceptance:
+
+- a failing test executes each template's identity-derivation step as GitHub
+  runs it (`GITHUB_EVENT_PATH` set, `github.event_path` not substituted) for
+  `pull_request` and `merge_group` payloads and gets the expected B/H outputs;
+- a missing, empty, or malformed event file fails closed with a named error,
+  never an `ENOENT` on `''`;
+- a test runs each template's steps end to end against a disposable consumer
+  (B/H checkouts through the base-owned `ci verify`), not only `ci verify`;
+- P4R-13/14 release blockers stay green;
+- a re-run of the walkthrough PR shows the advisory check green on GitHub.
+
+Non-scope: changing the trust partition, required-workflow deployment, or AI
+review policy.
+
+Status: open — blocks the P4R-14 walkthrough's PR-verify check.
+
+### P4R-14C · Walkthrough UX fixes
+
+Tier: Opus / Terra
+
+Depends: P4R-14 (found by its manual walkthrough, findings U8, U9, U10, U13)
+
+Reads: design §3 (artifact-derived state), §6 (implement and verify), §8
+(archive); `core/src/commands/status.ts`, `verify.cli.ts`, `archive.ts`;
+`core/src/skills/`; the validation report's findings table.
+
+Problem: the first hands-on walkthrough completed, but four rough edges made
+the flow confusing:
+
+- U8: `verify` exits 3 when `origin/HEAD` is missing (normal after
+  `gh repo create --source . --push` or `git push -u`).
+- U9: after a green `verify`, the parked trajectory check still warns
+  `LOCAL_VERIFY_NOT_RUN`, and `status` still reports `Next: verify`.
+- U10: the implement skill runs `verify` only after changing code, so the
+  operator never sees the sealed oracle red before implementation.
+- U13: after `archive`, `status <change>` reports `absent` and suggests
+  `propose`.
+
+Delivers:
+
+- `verify` finds a diff base without `origin/HEAD` (upstream or the remote's
+  default branch), or fails with a hint naming
+  `git remote set-head origin --auto`;
+- the parked `LOCAL_VERIFY_NOT_RUN` warning no longer appears in the reset
+  lifecycle, and `status` advances to `archive` after a green verify using
+  only artifact-derived evidence (invariant 1: no cache as an enforcement
+  input);
+- the implement skill runs `verify` once before editing code and reports the
+  red oracle, or the site's walkthrough step is reworded to match;
+- `status` reports an archived change as archived, names its archive
+  directory, and suggests no further step for it.
+
+Acceptance:
+
+- a failing test per finding, then green: a repository without `origin/HEAD`;
+  status/verify output after a green verify; implement-skill text or site
+  wording; status after archive;
+- `status` stays reproducible from the same files (invariant 12);
+- P4R-13/14 release blockers stay green.
+
+Non-scope: changing verify's checks, the approval gate, or archive contents.
+
+Design gate (review of attempt 1, finding U17): U8 and part of U9 come from
+parked tier/diff-cap/routing/trajectory machinery that is still live in reset
+`verify`, `approve`, and `init`, contrary to design §12; `diff-cap` is the only
+local consumer of the diff base. Before implementation, a Fable / Sol design
+pass decides whether to remove that machinery from the reset lifecycle (then
+U8 disappears rather than needing smarter diff-base discovery) or to ratify a
+size cap as an active reset policy, and amends design §12 accordingly. That
+pass also fixes the U9 `status` rule: a green `verify` leaves no artifact, so
+"advance after a green verify" is not derivable without a cache; a candidate
+rule is `Next: archive` once `tasks.md` exists, because `archive` re-runs
+`verify` and refuses red.
+
+Also in scope once the design gate is settled: U15 (`approve` prints the
+bundle twice) and U16 (`propose` labels its validation `verify … PASS`).
+
+Status: open — design gate first; does not block the Phase 4R walkthrough.

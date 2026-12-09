@@ -70,7 +70,7 @@ function writeInstructions(
     next: report.next,
     instruction:
       action === 'propose'
-        ? `Create ${scaffold!.metadata.path} exactly as given, author every listed pre-approval artifact and the real oracle tests its bindings name, then run \`crucible propose ${change}\` again to validate.`
+        ? `Create ${scaffold!.metadata.path} exactly as given, author every listed pre-approval artifact and the real oracle tests its bindings name, then run \`.crucible/bin/crucible propose ${change}\` again to validate.`
         : 'Confirm the current seal and follow the CLI-returned implementation preflight in this active session.',
     ...(scaffold ? { scaffold } : {}),
   };
