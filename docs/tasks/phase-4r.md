@@ -650,3 +650,51 @@ Non-scope: changing the trust partition, required-workflow deployment, or AI
 review policy.
 
 Status: open — blocks the P4R-14 walkthrough's PR-verify check.
+
+### P4R-14C · Walkthrough UX fixes
+
+Tier: Opus / Terra
+
+Depends: P4R-14 (found by its manual walkthrough, findings U8, U9, U10, U13)
+
+Reads: design §3 (artifact-derived state), §6 (implement and verify), §8
+(archive); `core/src/commands/status.ts`, `verify.cli.ts`, `archive.ts`;
+`core/src/skills/`; the validation report's findings table.
+
+Problem: the first hands-on walkthrough completed, but four rough edges made
+the flow confusing:
+
+- U8: `verify` exits 3 when `origin/HEAD` is missing (normal after
+  `gh repo create --source . --push` or `git push -u`).
+- U9: after a green `verify`, the parked trajectory check still warns
+  `LOCAL_VERIFY_NOT_RUN`, and `status` still reports `Next: verify`.
+- U10: the implement skill runs `verify` only after changing code, so the
+  operator never sees the sealed oracle red before implementation.
+- U13: after `archive`, `status <change>` reports `absent` and suggests
+  `propose`.
+
+Delivers:
+
+- `verify` finds a diff base without `origin/HEAD` (upstream or the remote's
+  default branch), or fails with a hint naming
+  `git remote set-head origin --auto`;
+- the parked `LOCAL_VERIFY_NOT_RUN` warning no longer appears in the reset
+  lifecycle, and `status` advances to `archive` after a green verify using
+  only artifact-derived evidence (invariant 1: no cache as an enforcement
+  input);
+- the implement skill runs `verify` once before editing code and reports the
+  red oracle, or the site's walkthrough step is reworded to match;
+- `status` reports an archived change as archived, names its archive
+  directory, and suggests no further step for it.
+
+Acceptance:
+
+- a failing test per finding, then green: a repository without `origin/HEAD`;
+  status/verify output after a green verify; implement-skill text or site
+  wording; status after archive;
+- `status` stays reproducible from the same files (invariant 12);
+- P4R-13/14 release blockers stay green.
+
+Non-scope: changing verify's checks, the approval gate, or archive contents.
+
+Status: open — does not block the Phase 4R walkthrough.
