@@ -1,0 +1,86 @@
+# Phase 4R validation report (P4R-14)
+
+**Status: executable evidence GREEN; manual Codex walkthrough PENDING.**
+Phase 4R does not exit, and Phase 5 stays blocked, until §3 is performed by a
+human operator and recorded green (design `phase-4r-reset.md` §1, §14).
+
+## 1. Executable consumer evidence
+
+Both consumer flows are named release blockers (`docs/release-blockers.md`) and
+run with `npm run test:release-blockers`, which builds and packages the exact
+candidate and fails on any missing, skipped, todo, or zero-test file.
+
+| Flow | Evidence | Judge | Result |
+| --- | --- | --- | --- |
+| Generic consumer (P4R-13) | `core/test/p4r-13-generic-consumer.test.ts` | certified stub adapter via `adapter add` | green |
+| Spring Boot/Maven/JUnit consumer (P4R-14) | `core/test/p4r-14-spring-consumer.test.ts` | packaged first-party `java-junit`, discovered by `init` | green |
+
+P4R-14 acceptance mapping:
+
+| Acceptance item | Where it is proven |
+| --- | --- |
+| Same single-branch lifecycle as P4R-13 | lifecycle test: init → propose → approve → implement → verify → archive → PR verify, then a second change |
+| Real red-on-base / green-on-implementation oracle | `verify` after approval reports `<target>=fail` from Surefire execution of a `@SpringBootTest` oracle; green after the service is implemented; same for the second change |
+| Full archived regression on the next change | second change's `regression` check executes the first change's archived Spring oracle and turns red (`ORC-greeting-001`) when that behavior breaks |
+| Adapter discovery and packaging from exact bytes | `init` selects `java-junit` from `pom.xml`; the adapter pin's hash equals the release's packaged adapter; framework lock equals the packaged release; the installed framework bytes are re-hashed at the end |
+| Target-owned PR verify | `ci verify` from exact base B against exact candidate H (separate checkouts) for both changes |
+| Archive of all custom artifacts | project `decisions` schema extension is archived byte-for-byte with every schema artifact and the approval |
+| No-API-key mode | the child environment is built from nothing; no `OPENAI_API_KEY`/`ANTHROPIC_API_KEY`; poisoned `crucible`, `openspec`, `npx`, `codex`, `claude` shims are never invoked |
+| JVM/tool/CI negatives attributable and fail-closed | `@Disabled` oracle → `oracles` fail with `=skip`; compile error → exit 3 `ADAPTER_TRANSPORT` naming `mvn test-compile` and the file; ordinary JUnit failure → `suites` only; `mvn` absent → non-zero, names `mvn`; PR oracle drift, missing archive (`CI_CHANGE_MISSING`), and candidate trust edits (unit command + adapter bytes) → red under exact B's judge |
+
+The Spring flow uses Spring Boot 3.4.2 on JDK 17 / Maven 3. The lifecycle test
+takes roughly four minutes locally; the whole file roughly six.
+
+## 2. UX findings
+
+| # | Finding | Disposition |
+| --- | --- | --- |
+| U1 | `init` ended with `` Next: `crucible propose <change> "<intent>"` ``: no ambient `crucible` exists after init, and `propose` takes no intent argument. | **Fixed in P4R-14.** init now points to the `crucible-propose` skill and `.crucible/bin/crucible propose <change>`. |
+| U2 | The managed `AGENTS.md` block in consumers listed bare `crucible …` commands, the stale `"<intent>"` form, no `archive`, and did not say approval happens in a separate terminal. | **Fixed in P4R-14.** It now lists the launcher form for status/propose/approve/implement/verify/archive and states the separate-terminal approval rule. |
+| U3 | Many CLI hints and `status` next-actions still say bare `` `crucible <verb>` `` (≈46 source files). Operators must mentally map them to `.crucible/bin/crucible`. | Follow-up; not product behavior, no enforcement impact. |
+| U4 | A product compile error surfaces as `ADAPTER_TRANSPORT` with the hint "The adapter is part of the TCB; a broken judge fails closed. Check the adapter binary and its pin." The message carries the compiler error, but the hint misdirects toward the adapter. | Follow-up; fail-closed behavior is correct, only the hint is misleading. |
+| U5 | Each JVM `verify` re-runs Maven for resolve, oracle run, and the unit suite (~10–15 s per Spring verify). | Recorded; acceptable for the reset, a candidate for later optimization. |
+| U6 | No documented way for a human to run the very first `crucible init` from a release (no ambient CLI by design). | The walkthrough below documents the release entrypoint; a user-facing install doc is a follow-up. |
+
+## 3. Manual Codex walkthrough (human-performed)
+
+This step cannot be executed by an automated test or by an agent reporting on
+itself (invariant 2). A human operator runs it and records the result below.
+
+**Setup**
+
+1. In the Crucible repository: `npm ci && npm run build && npm run package`.
+2. Copy `fixtures/spring-hello-world` (without `canned/`) into a fresh
+   directory, `git init -b main`, commit, and add a bare upstream.
+
+**Protocol** — use only the commands named here or by the generated skills; do
+not edit anything under `.crucible/`, `crucible.yaml`, or `openspec/schemas/`.
+
+1. `node <crucible-repo>/core/package/crucible.mjs init` (interactive; accept
+   `java-junit` and `mvn test`). Commit and push `main`.
+2. Create one feature branch. Open Codex in the project. Ask it to use
+   `crucible-propose` for change `greet-world` (make `GreetingService.greet()`
+   return `Hello, world!`, proven by a `@SpringBootTest` oracle).
+3. In a **separate terminal**, review the artifacts and run
+   `.crucible/bin/crucible approve greet-world`.
+4. In Codex: `crucible-implement`, then `crucible-verify` (expect red before the
+   code change and green after), then `crucible-archive`.
+5. Commit, push, and open one PR. Confirm PR-shaped verify is green.
+
+**Record**
+
+| Check | Result |
+| --- | --- |
+| Started with `crucible init`; no undocumented command used | pending |
+| Generated Codex skills drove propose/implement/verify/archive | pending |
+| Approval performed only in a separate terminal | pending |
+| No Crucible-byte edits | pending |
+| One branch, one archived change, one PR, verify green | pending |
+| Felt like OpenSpec plus one explicit approval gate | pending |
+| Operator, date, Codex version, notes | pending |
+
+## 4. Exit decision
+
+Phase 4R exit requires every P4R-14 acceptance item green. Items in §1 are
+green; §3 is pending. **PHASES keeps Phase 4R active and Phase 5 blocked** until
+§3 is recorded green, at which point PHASES marks Phase 4R done.

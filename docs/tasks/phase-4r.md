@@ -1,8 +1,9 @@
 # Tasks — Phase 4R Reset
 
 > **Status: ratified 2026-08-24.** P4R-00 and P4R-01 establish the design and
-> historical reset boundary. P4R-00 through P4R-13 are implemented;
-> P4R-14 remains.
+> historical reset boundary. P4R-00 through P4R-13 are implemented.
+> P4R-14's executable Spring/JUnit consumer and validation report are
+> implemented; its manual Codex walkthrough remains, and Phase 4R exit waits on it.
 > Test-first and commit-at-every-green-step remain law.
 
 Each task is one focused session unless its own delivery protocol explicitly
@@ -564,3 +565,9 @@ Acceptance:
 
 Non-scope: new product features, additional adapters, parked tier/routing/
 override/trajectory/mutation systems.
+
+Status: executable evidence green — `core/test/p4r-14-spring-consumer.test.ts`
+is a named release blocker. The init next-step and managed `AGENTS.md` text
+were corrected to the project-local launcher form (validation report U1/U2).
+The manual Codex walkthrough (`docs/phase-4r-validation-report.md` §3) is
+pending a human operator; PHASES marks Phase 4R done only after it is green.

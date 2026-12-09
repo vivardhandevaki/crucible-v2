@@ -74,7 +74,8 @@ export function registerInit(program: Command): void {
       const unchanged = byKind('unchanged').length;
       if (unchanged > 0) process.stdout.write(`  unchanged ${unchanged} file(s)\n`);
       process.stdout.write(
-        `\nCrucible is set up. Next: \`crucible propose <change> "<intent>"\`.\n`,
+        '\nCrucible is set up. Next: in your agent session, run the `crucible-propose` skill ' +
+          '(it calls `.crucible/bin/crucible propose <change>`).\n',
       );
     });
 }
