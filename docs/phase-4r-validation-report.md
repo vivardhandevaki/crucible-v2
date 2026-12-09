@@ -44,6 +44,9 @@ takes roughly four minutes locally; the whole file roughly six.
 
 ## 3. Manual Codex walkthrough (human-performed)
 
+A step-by-step version with copyable commands is on the project page:
+[Run it yourself](../site/index.html#try).
+
 This step cannot be executed by an automated test or by an agent reporting on
 itself (invariant 2). A human operator runs it and records the result below.
 
@@ -62,7 +65,7 @@ not edit anything under `.crucible/`, `crucible.yaml`, or `openspec/schemas/`.
    `crucible-propose` for change `greet-world` (make `GreetingService.greet()`
    return `Hello, world!`, proven by a `@SpringBootTest` oracle).
 3. In a **separate terminal**, review the artifacts and run
-   `.crucible/bin/crucible approve greet-world`.
+   `.crucible/bin/crucible approve greet-world --approved-by <you>` (identity is required).
 4. In Codex: `crucible-implement`, then `crucible-verify` (expect red before the
    code change and green after), then `crucible-archive`.
 5. Commit, push, and open one PR. Confirm PR-shaped verify is green.

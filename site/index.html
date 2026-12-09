@@ -339,7 +339,7 @@
     <div class="shell navrow">
       <a class="brand" href="#top"><span class="mark" aria-hidden="true"></span>Crucible V2</a>
       <nav id="site-nav" aria-label="Primary navigation">
-        <a href="#what">What</a><a href="#why">Why</a><a href="#how">How</a><a href="#example">Example</a><a href="#trust">Trust</a>
+        <a href="#what">What</a><a href="#why">Why</a><a href="#how">How</a><a href="#example">Example</a><a href="#try">Try it</a><a href="#trust">Trust</a>
         <a href="#architecture">Architecture</a><a href="#ci">Trusted CI</a>
         <a href="#status">Status</a><a href="#faq">FAQ</a>
       </nav>
@@ -371,9 +371,10 @@
         <div class="status-strip">
           <span class="badge">P4R · in progress</span>
           <div>
-            <strong>Refreshed 8 December 2026:</strong> P4R-00 through P4R-11 are implemented.
-            Optional AI review is available and defaults to off. Framework maintenance (P4R-12)
-            and final consumer qualification remain.
+            <strong>Refreshed 9 December 2026:</strong> P4R-00 through P4R-13 are implemented, and
+            P4R-14's generic and Spring/JUnit consumer release blockers are green. Optional AI review
+            is available and defaults to off. The manual Codex walkthrough
+            (<a href="#try">Run it yourself</a>) remains.
             This page explains the P4R contract; the <a href="#status">build status</a> distinguishes
             completed work from planned behavior. Phase 5 remains blocked.
           </div>
@@ -537,7 +538,7 @@
               <tr><td><code>propose</code></td><td>Proposal, spec delta, design if required, <code>oracles.md</code>, bound test files, and every schema extension artifact</td><td>Initialized project and valid schema</td></tr>
               <tr><td><code>approve</code></td><td>A terminal-minted approval with SHA-256 hashes of the schema-derived bundle and grounded tests</td><td>Complete, valid, collected proposal bundle</td></tr>
               <tr><td><code>implement</code></td><td><code>tasks.md</code> as the first action, product code, and ordinary tests</td><td>Current valid seal</td></tr>
-              <tr><td><code>verify</code></td><td>Byte-stable machine report and exit status</td><td>Valid seal and resolvable configured inputs</td></tr>
+              <tr><td><code>verify</code></td><td>Byte-stable machine report and exit status</td><td>Valid enforcement config and resolvable inputs; once a seal exists, it must be current</td></tr>
               <tr><td><code>archive</code></td><td>Synced canonical specs and the entire archived change directory</td><td>Valid seal, green verify, and strict OpenSpec validation</td></tr>
             </tbody>
           </table>
@@ -565,7 +566,7 @@ target: com.acme.auth.LockoutTest#fifthFailureLocks
           <div class="lane machine"><h4>Deterministic core owns</h4><ul><li>Preconditions, validation, hashes, and status</li><li>Adapter resolution and test execution</li><li>Verify, archive, and CI verdicts</li></ul></div>
         </div>
         <div class="grid two">
-          <article class="card good"><h4>When intent changes</h4><p><code>amend</code> validates the changed intent, custom artifacts, and bound tests together. A human reviews only the delta and mints a new seal generation.</p></article>
+          <article class="card good"><h4>When intent changes</h4><p><code>amend</code> validates the changed intent, custom artifacts, and bound tests together. A human then runs <code>approve --amend</code>, reviews the delta, and mints a new seal generation.</p></article>
           <article class="card warn"><h4>When code changes</h4><p>No amendment is needed. Product code and ordinary implementation tests remain freely editable; verification simply reruns against the unchanged goalposts.</p></article>
         </div>
 
@@ -610,7 +611,7 @@ target: com.acme.auth.LockoutTest#fifthFailureLocks
         <p class="subhead">
           One ordinary feature, followed all the way from a sentence in chat to a permanent,
           target-branch-verified promise. This illustrative example explains the workflow;
-          it is not the executable consumer qualification still due in P4R-13 and P4R-14.
+          the executable consumer qualification is the P4R-13 and P4R-14 release-blocker suite.
         </p>
 
         <div class="statement">
@@ -719,34 +720,38 @@ The service SHALL invalidate an expired session and return
               </table>
             </div>
             <p>
-              The new behavioral tests must be <strong>red on the base revision</strong>: today’s product
+              The new behavioral tests should be <strong>red on the base revision</strong>: today’s product
               does not expire inactive sessions, so a test that is already green would not prove this
-              feature. <code>tasks.md</code> is deliberately absent; implementation planning starts only
-              after the goalposts are approved.
+              feature. This is authoring discipline the reviewer checks; the CLI mechanically runs
+              oracles against the base revision only for bugfix reproduction oracles
+              (<code>reproduces: true</code>) during <code>verify</code>. <code>tasks.md</code> is
+              deliberately absent; implementation planning starts only after the goalposts are approved.
             </p>
           </article>
 
           <article class="walk-step">
             <span class="step-meta">Approve · the one human gate</span>
             <h3>The person reviews the promise, not an implementation diff.</h3>
-            <pre><code>$ .crucible/bin/crucible approve automatic-session-expiry
+            <pre><code>$ .crucible/bin/crucible approve automatic-session-expiry --approved-by alex@example.com
 
-✓ proposal and spec delta valid
-✓ security-review.md present (schema extension)
-✓ 3 requirements ↔ 6 oracles ↔ 6 collected JUnit targets
-✓ new feature oracles are red on base
-
-Review: scope · exclusions · seams · requirements · scenarios · bound test code
-Seal this exact bundle? [y/N]</code></pre>
+  … proposal, spec delta, design, security-review.md, and oracles.md rendered …
+  … each oracle shown with its bound JUnit source …
+Review this oracle. Press Enter to continue, or q to decline:
+  …
+Seal this reviewed bundle? [y/N] y
+Approved automatic-session-expiry; sealed 6 files.</code></pre>
             <p>
-              The terminal renders every schema-declared pre-approval artifact and the grounded test file.
-              Suppose the reviewer notices that the first draft treated a background heartbeat as activity.
-              The agent corrects the requirement and oracle <em>before</em> approval, validation reruns, and
-              the person confirms the corrected bundle.
+              Approval refuses to start unless the proposal validates: every schema-required artifact is
+              present, every requirement maps to an oracle, and every binding resolves to a collected test.
+              The terminal then renders every schema-declared pre-approval artifact and the grounded test
+              file, and walks the reviewer through each oracle. Suppose the reviewer notices that the first
+              draft treated a background heartbeat as activity. There is no inline edit at the gate: the
+              person declines, the agent corrects the requirement and oracle in the active session,
+              proposal validation reruns, and the person runs <code>approve</code> again on the corrected bundle.
             </p>
             <p>
-              <code>approval.yaml</code> now records SHA-256 hashes for the proposal, delta, design,
-              <code>oracles.md</code>, <code>security-review.md</code>, schema metadata, and
+              <code>approval.yaml</code> now records the reviewer identity and SHA-256 hashes for the
+              proposal, delta, design, <code>oracles.md</code>, <code>security-review.md</code>, and
               <code>SessionExpiryOracleTest.java</code>. No agent message, skill, checkpoint, or
               <code>state.yaml</code> can mint or replace this seal. Changing one sealed byte voids it.
             </p>
@@ -799,11 +804,13 @@ if (!sessionStore.validateAndTouch(
             <span class="step-meta">Archive · still on the feature branch</span>
             <h3>The approved promise becomes permanent project memory.</h3>
             <pre><code>$ .crucible/bin/crucible archive automatic-session-expiry
-
-✓ seal current
-✓ deterministic verify green
-✓ session-lifecycle canonical spec synced exactly once
-✓ complete change moved atomically to the dated archive</code></pre>
+Archived automatic-session-expiry → openspec/changes/archive/2026-12-09-automatic-session-expiry. Its bound oracle tests remain permanent regression input.</code></pre>
+            <p>
+              Before printing that line, archive confirms the seal is current, reruns deterministic
+              <code>verify</code>, and requires strict OpenSpec validation. It then syncs the
+              <code>session-lifecycle</code> canonical spec and moves the complete change in one
+              operation; a failed sync or move is rolled back rather than left half-archived.
+            </p>
             <p>
               The archive includes the proposal, spec delta, design, <code>oracles.md</code>,
               <code>tasks.md</code>, approval history, <code>security-review.md</code>, schema metadata, and
@@ -858,6 +865,142 @@ if (!sessionStore.validateAndTouch(
       </div>
     </section>
 
+    <section id="try">
+      <div class="shell">
+        <div class="kicker">04 - Example · Run it yourself</div>
+        <h2>One real change, by hand, with Codex.</h2>
+        <p class="subhead">
+          The standard workflow on a small Spring Boot project: you drive Codex through the generated
+          skills, approve in your own terminal, and open one pull request. This is also the
+          <a href="../docs/phase-4r-validation-report.md">Phase 4R manual walkthrough</a>; record what you
+          observe there.
+        </p>
+
+        <div class="statement">
+          <strong>Ground rules.</strong> Use only the commands on this page and the ones the generated
+          skills run. Do not edit <code>.crucible/</code>, <code>crucible.yaml</code>, or
+          <code>openspec/schemas/</code> by hand. If the CLI refuses, follow the instruction it prints.
+        </div>
+
+        <div class="walkthrough">
+          <article class="walk-step">
+            <span class="step-meta">Prerequisites</span>
+            <h3>Install the tools.</h3>
+            <p>Node 22, Git, JDK 17, Maven 3, and the Codex CLI. You do not need an API key for Crucible.</p>
+            <pre><code>node --version && git --version && java -version && mvn -v && codex --version</code></pre>
+          </article>
+
+          <article class="walk-step">
+            <span class="step-meta">Once · build the release</span>
+            <h3>Build Crucible from this repository.</h3>
+            <p>
+              Crucible has no global CLI. The build produces a self-contained release in
+              <code>core/package/</code>; <code>init</code> copies it into your project.
+            </p>
+            <pre><code>$ cd crucible-v2
+$ npm ci && npm run build && npm run package</code></pre>
+          </article>
+
+          <article class="walk-step">
+            <span class="step-meta">Once · a disposable project</span>
+            <h3>Copy the Spring hello-world fixture into a fresh Git repository.</h3>
+            <p>Use a GitHub repository you own as the remote, so you can open a real pull request later.</p>
+            <pre><code>$ rsync -a --exclude canned crucible-v2/fixtures/spring-hello-world/ greeting-app/
+$ cd greeting-app
+$ printf 'target/\n' > .gitignore
+$ git init -b main && git add -A && git commit -m "Spring baseline"
+$ git remote add origin &lt;your-repo-url&gt; && git push -u origin main</code></pre>
+          </article>
+
+          <article class="walk-step">
+            <span class="step-meta">CLI · init</span>
+            <h3>Run <code>crucible init</code> from the release.</h3>
+            <p>
+              Init detects <code>pom.xml</code>, so accept the <code>java-junit</code> adapter and the
+              <code>mvn test</code> unit command. It pins the framework and adapter under
+              <code>.crucible/</code>, installs the launcher <code>.crucible/bin/crucible</code>, and
+              generates the Codex skills in <code>.codex/skills/</code>.
+            </p>
+            <pre><code>$ node ../crucible-v2/core/package/crucible.mjs init
+$ git add -A && git commit -m "Adopt Crucible" && git push
+$ git switch -c feature/greet-world</code></pre>
+          </article>
+
+          <article class="walk-step">
+            <span class="step-meta">Codex · propose skill</span>
+            <h3>Ask Codex for the feature, through the propose skill.</h3>
+            <p>Start <code>codex</code> in the project and say:</p>
+            <pre><code>Use the crucible-propose skill for change "greet-world":
+GreetingService.greet() must return "Hello, world!", proven from the
+Spring application context by a @SpringBootTest JUnit oracle.</code></pre>
+            <p>
+              Codex runs <code>.crucible/bin/crucible propose greet-world</code>, writes the proposal,
+              spec delta, design, <code>oracles.md</code>, and the real JUnit oracle test, then runs
+              <code>propose</code> again until it reports <strong>ready for approval</strong>. Codex does not
+              approve anything.
+            </p>
+          </article>
+
+          <article class="walk-step">
+            <span class="step-meta">Your terminal · the one human gate</span>
+            <h3>Review and approve in a separate terminal, not in Codex.</h3>
+            <pre><code>$ .crucible/bin/crucible approve greet-world --approved-by you@example.com</code></pre>
+            <p>
+              Read every rendered artifact and each oracle with its test code. If anything is wrong,
+              decline, ask Codex to fix it through <code>crucible-propose</code>, and approve again.
+              Commit the approved bundle.
+            </p>
+          </article>
+
+          <article class="walk-step">
+            <span class="step-meta">Codex · implement and verify skills</span>
+            <h3>Let Codex implement against the sealed oracle.</h3>
+            <pre><code>Use the crucible-implement skill for greet-world, then crucible-verify.</code></pre>
+            <p>
+              Before the service changes, <code>verify</code> is <strong>red</strong>: the adapter ran the
+              oracle and it failed. Codex writes <code>tasks.md</code>, changes the service, may add ordinary
+              tests, and re-runs <code>verify</code> until it is <strong>green</strong>. It must not edit the
+              oracle or any sealed artifact.
+            </p>
+          </article>
+
+          <article class="walk-step">
+            <span class="step-meta">Codex · archive skill · one PR</span>
+            <h3>Archive on the branch, then open one pull request.</h3>
+            <pre><code>Use the crucible-archive skill for greet-world.</code></pre>
+            <pre><code>$ git add -A && git commit -m "Implement and archive greet-world"
+$ git push -u origin feature/greet-world</code></pre>
+            <p>
+              Open one PR containing the code, tests, and the complete archived change. The
+              <em>Crucible Advisory</em> workflow that <code>init</code> installed re-runs deterministic
+              verify with the base branch's config and should go green. It is feedback, not a merge
+              authority; enforcement-grade protection uses the separately trusted workflow described in
+              <a href="#ci">Trusted CI</a>.
+            </p>
+          </article>
+        </div>
+
+        <div class="grid two">
+          <article class="card good">
+            <h4>It worked if…</h4>
+            <p>
+              Every step used only these commands or the skills; approval happened only in your terminal;
+              <code>verify</code> went red before the code change and green after; one branch, one archived
+              change, one PR. It should feel like OpenSpec plus one approval gate.
+            </p>
+          </article>
+          <article class="card warn">
+            <h4>Write it down</h4>
+            <p>
+              Record the result, your Codex version, and anything confusing in §3 of the
+              <a href="../docs/phase-4r-validation-report.md">validation report</a>. Phase 4R exits only
+              when that walkthrough is recorded green.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
     <section id="trust">
       <div class="shell">
         <div class="kicker">05 - Trust</div>
@@ -882,7 +1025,7 @@ if (!sessionStore.validateAndTouch(
           <article class="card"><span class="num">06</span><h4>Hashes seal</h4><p>Every approved artifact and grounded bound test is content-hashed. One changed byte voids approval.</p></article>
           <article class="card"><span class="num">07</span><h4>Target branch judges</h4><p>A PR cannot select the enforcement config, framework pin, adapter pin, or historical inputs that judge it.</p></article>
           <article class="card"><span class="num">08</span><h4>Policy is computed</h4><p>If proportional tiers return later, they are recomputed from facts, can be forced up, and can never be forced down.</p></article>
-          <article class="card"><span class="num">09</span><h4>Review is enumerated</h4><p>Optional AI review may block only on known rubric IDs. Unknown concerns are observations, not invented law.</p></article>
+          <article class="card"><span class="num">09</span><h4>Review is enumerated</h4><p>Optional AI review may block only on block-severity lines of the target-owned rubric. A finding citing an unknown rubric ID invalidates the verdict; other concerns are observations, not invented law.</p></article>
           <article class="card"><span class="num">10</span><h4>Role context is explicit</h4><p>Generated skills provide role instructions and artifact context; conversation history is convenience, never evidence.</p></article>
           <article class="card"><span class="num">11</span><h4>Convenience is not enforcement</h4><p>Skills, notifications, watch mode, and status displays may fail without turning red into green or green into red.</p></article>
           <article class="card"><span class="num">12</span><h4>The core is deterministic</h4><p>Everything except proposal, implementation, and optional AI review is reproducible from identical inputs.</p></article>
@@ -1080,8 +1223,10 @@ if (!sessionStore.validateAndTouch(
         <h3 id="ai-review">Two checks, two different jobs</h3>
         <p class="reading">
           <strong>Delivered in P4R-11:</strong> strict review policy and a separate, hash-checked CI
-          executable. The initial transport makes one independent OpenAI Responses API request.
-          It does not launch a child agent, run candidate code, or import a local self-review.
+          executable. The initial transport makes one independent OpenAI Responses API request
+          with structured output, no tools, and no retry. It does not launch a child agent, run
+          candidate code, or import a local self-review. The review workflow ships as an optional
+          template for the separately trusted workflow repository; <code>init</code> does not install it.
         </p>
         <div class="table-wrap">
           <table>
@@ -1110,7 +1255,7 @@ if (!sessionStore.validateAndTouch(
               <tr>
                 <td><strong>What may block</strong></td>
                 <td>Any failed or skipped judge, invalid seal, missing result, suite failure, malformed adapter output, or other deterministic contract violation.</td>
-                <td>Only known rubric IDs may produce blocking findings. Unknown concerns are observations; malformed or unavailable review fails only in <code>required</code> mode.</td>
+                <td>Only a valid finding that cites a block-severity line of the target-owned rubric. A finding citing an unknown rubric ID invalidates the verdict; concerns outside the rubric are observations. Any review failure, including malformed or unavailable review, blocks only in <code>required</code> mode.</td>
               </tr>
             </tbody>
           </table>
@@ -1125,7 +1270,8 @@ if (!sessionStore.validateAndTouch(
         <p class="reading">
           <strong>The default is off, even if a key exists.</strong> Target-owned
           <code>ai_review.mode</code> explicitly enables advisory or required review; an API key alone
-          cannot change policy. Enabling review also requires an explicit compatible model ID.
+          cannot change policy. Enabling review also requires an explicit <code>ai_review.model</code>;
+          there is no default model. The review job reads <code>OPENAI_API_KEY</code>.
           See the <a href="../docs/ci.md">CI setup guide</a> for configuration and trusted-workflow installation.
         </p>
         <div class="table-wrap">
@@ -1134,14 +1280,14 @@ if (!sessionStore.validateAndTouch(
             <tbody>
               <tr>
                 <td><code>off</code> <strong>(default)</strong></td>
-                <td>No model call. No AI-review check.</td>
+                <td>No model call. The review job does not execute (GitHub may show it as skipped).</td>
                 <td>Still no model call. The unused key does not change policy.</td>
                 <td>Runs and remains the required merge check.</td>
               </tr>
               <tr>
                 <td><code>advisory</code></td>
                 <td>No model call. AI review contributes no merge decision.</td>
-                <td>AI review runs and reports findings, but those findings never block.</td>
+                <td>AI review runs and reports findings, but neither findings nor review failures ever block.</td>
                 <td>Runs identically and remains the required merge check.</td>
               </tr>
               <tr>
@@ -1178,21 +1324,21 @@ if (!sessionStore.validateAndTouch(
         <h2>Phase 4 failed usefully. Phase 4R is the rebuild.</h2>
         <p class="subhead">
           The repository preserves completed evidence without pretending that every historical mechanism
-          belongs in the product. Phase 5 remains blocked until disposable generic and Spring consumers
-          prove the reset lifecycle end to end.
+          belongs in the product. Disposable generic and Spring consumers now prove the reset lifecycle
+          end to end; Phase 5 remains blocked until the manual Codex walkthrough is recorded green.
         </p>
         <p class="reading">
-          <strong>Implementation snapshot, 8 December 2026:</strong>
-          P4R-00 through P4R-11 are implemented. P4R-12, the separate framework-maintenance
-          workflow, is next; final generic and Spring/JUnit qualification still follows.
-          The reset is not yet release-qualified.
+          <strong>Implementation snapshot, 9 December 2026:</strong>
+          P4R-00 through P4R-13 are implemented. P4R-14's executable generic and Spring/JUnit
+          consumer release blockers are green and its validation report is written; the manual
+          Codex walkthrough is the last Phase 4R exit item. The reset is not yet release-qualified.
         </p>
         <div class="roadmap">
           <article class="phase"><div class="phase-id">PHASES 0–1</div><div><strong>Foundation and tracer bullet</strong><p>TypeScript monorepo, pinned OpenSpec, artifact operations, seals, stub adapter, and the first thin lifecycle.</p></div><span class="badge done">complete</span></article>
           <article class="phase"><div class="phase-id">PHASE 2</div><div><strong>Deepened experimental loop</strong><p>Archive, richer traceability, approval UX, doctor, why, reviewer, and several policy experiments. Some are now parked rather than blindly ported.</p></div><span class="badge done">evidence retained</span></article>
           <article class="phase"><div class="phase-id">PHASE 3</div><div><strong>Real Java/JUnit adapter</strong><p>Maven and Gradle conformance, Spring flow evidence, content-hashed packaging, and Codex compatibility.</p></div><span class="badge done">complete</span></article>
           <article class="phase"><div class="phase-id">PHASE 4</div><div><strong>Consumer validation and reactive hardening experiment</strong><p>Validation exposed architectural failure. The final experiment is preserved at <code>p4-experimental-final-2026-08-24</code>, not used as the reset implementation base.</p></div><span class="badge halted">halted</span></article>
-          <article class="phase"><div class="phase-id">PHASE 4R</div><div><strong>Framework reset</strong><p>P4R-00 through P4R-11 are implemented: the local lifecycle, distribution, Java/JUnit work, target-owned deterministic CI, and optional independent AI review. Framework maintenance and final consumer qualification remain.</p></div><span class="badge active">12 next</span></article>
+          <article class="phase"><div class="phase-id">PHASE 4R</div><div><strong>Framework reset</strong><p>P4R-00 through P4R-13 are implemented: the local lifecycle, distribution, Java/JUnit work, target-owned deterministic CI, optional independent AI review, framework maintenance, and the generic consumer. P4R-14's Spring/JUnit consumer is green; the manual Codex walkthrough remains.</p></div><span class="badge active">walkthrough next</span></article>
           <article class="phase"><div class="phase-id">PHASE 5</div><div><strong>Fresh production consumer validation</strong><p>Begins only after the generic consumer, Spring/JUnit consumer, and manual Codex walkthrough are all green and non-skipped.</p></div><span class="badge blocked">blocked</span></article>
         </div>
         <h3>The reset build, at a glance</h3>
@@ -1204,10 +1350,10 @@ if (!sessionStore.validateAndTouch(
               <tr><td>P4R-02–07</td><td>Active-session skills, proposal and bound-test validation, terminal approval, implementation preflight, amendment, and complete pre-PR archive.</td><td>Complete</td></tr>
               <tr><td>P4R-08–09</td><td>Project-local pinned distribution and dependency-backed Java/JUnit discovery.</td><td>Complete</td></tr>
               <tr><td>P4R-10A–E</td><td>Exact base/candidate trust partition, required organization workflow, advisory local offering, <code>doctor --ci</code>, and privileged candidate-execution guardrails.</td><td>Complete</td></tr>
-              <tr><td>P4R-11</td><td>Independent optional AI review, default off, with strict modes, an isolated CI transport, and validated verdicts.</td><td>Implemented</td></tr>
-              <tr><td>P4R-12</td><td>Separate, explicitly confirmed framework-maintenance command.</td><td>Next</td></tr>
-              <tr><td>P4R-13</td><td>Disposable generic consumer proving the full reset lifecycle, including trusted PR verification and regression on a second change.</td><td>Pending</td></tr>
-              <tr><td>P4R-14</td><td>Spring/JUnit consumer, manual Codex walkthrough, and the Phase 4R exit report.</td><td>Pending · blocks Phase 5</td></tr>
+              <tr><td>P4R-11</td><td>Independent optional AI review, default off, with strict modes, an isolated CI transport, and validated verdicts.</td><td>Complete</td></tr>
+              <tr><td>P4R-12</td><td>Separate, explicitly confirmed framework-maintenance command.</td><td>Complete</td></tr>
+              <tr><td>P4R-13</td><td>Disposable generic consumer proving the full reset lifecycle, including trusted PR verification and regression on a second change.</td><td>Complete · release blocker</td></tr>
+              <tr><td>P4R-14</td><td>Spring/JUnit consumer with adapter-executed red/green oracles, the validation report, and the manual Codex walkthrough.</td><td>Executable evidence green · walkthrough pending · blocks Phase 5</td></tr>
             </tbody>
           </table>
         </div>
@@ -1219,7 +1365,7 @@ if (!sessionStore.validateAndTouch(
         </p>
         <div class="split-note">
           <div class="list-panel"><h3 style="margin-top:0">Retained because it worked</h3><ul><li>OpenSpec custom-schema artifact model</li><li>Proposal-time scenarios plus real bound tests</li><li>Requirement ↔ oracle ↔ collected-test traceability</li><li>Terminal-only approval and SHA-256 sealing</li><li>Deterministic verify and strict adapter protocol</li><li>Project-local immutable distribution</li><li>Java/JUnit dependency-backed discovery</li><li>Target-owned deterministic CI with explicit enforcement and advisory grades</li></ul></div>
-          <div class="list-panel"><h3 style="margin-top:0">Removed or parked</h3><ul><li>CLI-spawned child agents and headless/session modes</li><li>Session checkpoints, migrations, and handoff state machines</li><li><code>candidateFile</code> and oracle-test path authorization</li><li>Authority manifests and archive-recovery lanes</li><li>Committed <code>state.yaml</code> as workflow authority</li><li>Tier ceremony, overrides, trajectory checks, mutation, routing, and automated ratchets until the thin loop is qualified</li></ul></div>
+          <div class="list-panel"><h3 style="margin-top:0">Removed or parked</h3><ul><li>CLI-spawned child agents and headless/session modes</li><li>Session checkpoints, migrations, and handoff state machines</li><li><code>candidateFile</code> and oracle-test path authorization</li><li>Authority manifests and archive-recovery lanes</li><li>Committed <code>state.yaml</code> as workflow authority</li><li>Tier ceremony, overrides, escalation automation, trajectory checks, mutation, routing, and automated ratchets until the thin loop is qualified (legacy <code>override</code> and <code>escalate</code> commands are still registered but are outside the supported path)</li></ul></div>
         </div>
         <div class="statement">
           <strong>Release law:</strong> unit tests and template assertions are not consumer evidence.
@@ -1234,20 +1380,20 @@ if (!sessionStore.validateAndTouch(
         <div class="kicker">09 - Questions</div>
         <h2>Questions worth asking.</h2>
         <details><summary>Does Crucible’s CLI run Codex or Claude Code?</summary><div class="answer">No. Open Codex or Claude Code in the initialized project and use the generated Crucible skills or commands. Those surfaces guide the active session and call the pinned project-local CLI for deterministic validation; Crucible does not launch a child agent.</div></details>
-        <details><summary>Who chooses the oracle test file and binding?</summary><div class="answer">The authoring agent chooses a conventional path and native target during <code>propose</code>. The CLI does not authorize a candidate path or pass a <code>candidateFile</code> handoff. It validates containment, uniqueness, collection, grounding, and red-on-base behavior where required.</div></details>
+        <details><summary>Who chooses the oracle test file and binding?</summary><div class="answer">The authoring agent chooses a conventional path and native target during <code>propose</code>. The CLI does not authorize a candidate path or pass a <code>candidateFile</code> handoff. It validates containment, uniqueness, collection, and grounding. Red-on-base is mechanically checked only for bugfix reproduction oracles, during <code>verify</code>.</div></details>
         <details><summary>Can the implementer change a bad oracle?</summary><div class="answer">Not directly. A sealed edit blocks implementation and verification. If the approved intent is wrong or incomplete, the agent uses <code>amend</code>; a human reviews the exact intent/test delta and mints a new seal. Ordinary code fixes need no amendment.</div></details>
         <details><summary>Is AI review optional, and is it off by default?</summary><div class="answer">Yes. P4R-11 implements <code>off</code> as the default: no model call or review execution, and no AI-review API key needed. GitHub may display the conditional review job as skipped; that is not an AI verdict. Its <code>advisory</code> mode runs only with credentials and never blocks; <code>required</code> must be explicitly enabled by target-owned policy and fails if credentials or a valid current non-blocking verdict are missing. Deterministic <code>verify</code> must produce identical bytes and results in all three modes. See the <a href="#ai-review">review contract</a> for details.</div></details>
         <details><summary>Is local green authoritative?</summary><div class="answer">No. Local verification is fast feedback on an agent-controlled machine. P4R-10 supports an independently required organization/enterprise workflow for enforcement and a repository-local workflow for advisory feedback. <code>doctor --ci</code> reports the grade supported by the supplied evidence; a local inspection alone cannot prove remote enforcement. GitHub App protection is not a supported P4R offering.</div></details>
         <details><summary>Why not use <code>pull_request_target</code>?</summary><div class="answer">Because executing untrusted candidate code in its privileged context is not accepted as the default design. The preferred path is an organization-required workflow on ordinary restricted <code>pull_request</code>. Any future bounded use requires its own threat model and ratification.</div></details>
         <details><summary>What happens to custom OpenSpec artifacts during approval and archive?</summary><div class="answer">Schema-required pre-approval artifacts enter the approval candidate set and seal automatically. Archive preserves those extensions - and unknown extra files - alongside <code>oracles.md</code>, approvals, amendments, tasks, specs, and design. The archive is schema-complete, not a hard-coded shortlist.</div></details>
-        <details><summary>Is Crucible V2 ready to use in production today?</summary><div class="answer">It is not yet release-qualified. P4R-00 through P4R-11 are implemented; P4R-12 through P4R-14 remain. Generic and Spring/JUnit consumer qualification plus a manual Codex walkthrough must pass before Phase 5 starts. This page explains the intended contract and marks pending capabilities; the <a href="#status">Status section</a> records the checked build snapshot.</div></details>
+        <details><summary>Is Crucible V2 ready to use in production today?</summary><div class="answer">It is not yet release-qualified. P4R-00 through P4R-13 are implemented, and the generic and Spring/JUnit consumer release blockers are green. The manual Codex walkthrough (<a href="#try">Run it yourself</a>) must be recorded green before Phase 5 starts. This page explains the intended contract and marks pending capabilities; the <a href="#status">Status section</a> records the checked build snapshot.</div></details>
       </div>
     </section>
   </main>
   <footer>
     <div class="shell footer-row">
       <div><strong style="color:var(--ink)">Crucible V2</strong><br>Approve artifacts. Seal the judges. Prove the code.</div>
-      <div>Technical reference: <a href="../docs/charter.md">charter</a> · <a href="../docs/design/architecture.md">architecture</a> · <a href="../docs/design/phase-4r-reset.md">P4R design</a><br>Snapshot: 8 December 2026 · <a href="#status">build readiness and phase history</a>.</div>
+      <div>Technical reference: <a href="../docs/charter.md">charter</a> · <a href="../docs/design/architecture.md">architecture</a> · <a href="../docs/design/phase-4r-reset.md">P4R design</a><br>Snapshot: 9 December 2026 · <a href="#status">build readiness and phase history</a>.</div>
     </div>
   </footer>
   <script>
