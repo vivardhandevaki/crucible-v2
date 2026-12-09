@@ -868,12 +868,12 @@ Archived automatic-session-expiry → openspec/changes/archive/2026-12-09-automa
     <section id="try">
       <div class="shell">
         <div class="kicker">04 - Example · Run it yourself</div>
-        <h2>One real change, by hand, with Codex.</h2>
+        <h2>One real change, by hand, with your AI agent.</h2>
         <p class="subhead">
-          The standard workflow on a small Spring Boot project: you drive Codex through the generated
-          skills, approve in your own terminal, and open one pull request. This is also the
-          <a href="../docs/phase-4r-validation-report.md">Phase 4R manual walkthrough</a>; record what you
-          observe there.
+          The standard workflow on a small Spring Boot project: you drive your AI agent (Codex or Claude Code)
+          through the generated skills, approve in your own terminal, and open one pull request. This is also the
+          <a href="../docs/phase-4r-validation-report.md">Phase 4R manual walkthrough</a> (run it with Codex for
+          that record) — record what you observe there.
         </p>
 
         <div class="statement">
@@ -886,7 +886,7 @@ Archived automatic-session-expiry → openspec/changes/archive/2026-12-09-automa
           <article class="walk-step">
             <span class="step-meta">Prerequisites</span>
             <h3>Install the tools.</h3>
-            <p>Node 22, Git, JDK 17, Maven 3, and the Codex CLI. You do not need an API key for Crucible.</p>
+            <p>Node 22, Git, JDK 17, Maven 3, and Codex or Claude Code. You do not need an API key for Crucible.</p>
             <pre><code>node --version && git --version && java -version && mvn -v && codex --version</code></pre>
           </article>
 
@@ -919,7 +919,8 @@ $ git remote add origin &lt;your-repo-url&gt; && git push -u origin main</code><
               Init detects <code>pom.xml</code>, so accept the <code>java-junit</code> adapter and the
               <code>mvn test</code> unit command. It pins the framework and adapter under
               <code>.crucible/</code>, installs the launcher <code>.crucible/bin/crucible</code>, and
-              generates the Codex skills in <code>.codex/skills/</code>.
+              generates Codex skills in <code>.codex/skills/</code> and Claude Code commands in
+              <code>.claude/commands/</code>.
             </p>
             <pre><code>$ node ../crucible-v2/core/package/crucible.mjs init
 $ git add -A && git commit -m "Adopt Crucible" && git push
@@ -927,45 +928,46 @@ $ git switch -c feature/greet-world</code></pre>
           </article>
 
           <article class="walk-step">
-            <span class="step-meta">Codex · propose skill</span>
-            <h3>Ask Codex for the feature, through the propose skill.</h3>
-            <p>Start <code>codex</code> in the project and say:</p>
+            <span class="step-meta">Agent · propose skill</span>
+            <h3>Ask your agent for the feature, through the propose skill.</h3>
+            <p>Start <code>codex</code> or <code>claude</code> in the project and say (in Claude Code, the skill is the
+              <code>/crucible-propose</code> command):</p>
             <pre><code>Use the crucible-propose skill for change "greet-world":
 GreetingService.greet() must return "Hello, world!", proven from the
 Spring application context by a @SpringBootTest JUnit oracle.</code></pre>
             <p>
-              Codex runs <code>.crucible/bin/crucible propose greet-world</code>, writes the proposal,
+              The agent runs <code>.crucible/bin/crucible propose greet-world</code>, writes the proposal,
               spec delta, design, <code>oracles.md</code>, and the real JUnit oracle test, then runs
-              <code>propose</code> again until it reports <strong>ready for approval</strong>. Codex does not
+              <code>propose</code> again until it reports <strong>ready for approval</strong>. The agent does not
               approve anything.
             </p>
           </article>
 
           <article class="walk-step">
             <span class="step-meta">Your terminal · the one human gate</span>
-            <h3>Review and approve in a separate terminal, not in Codex.</h3>
+            <h3>Review and approve in a separate terminal, not in the agent session.</h3>
             <pre><code>$ .crucible/bin/crucible approve greet-world --approved-by you@example.com</code></pre>
             <p>
               Read every rendered artifact and each oracle with its test code. If anything is wrong,
-              decline, ask Codex to fix it through <code>crucible-propose</code>, and approve again.
+              decline, ask the agent to fix it through <code>crucible-propose</code>, and approve again.
               Commit the approved bundle.
             </p>
           </article>
 
           <article class="walk-step">
-            <span class="step-meta">Codex · implement and verify skills</span>
-            <h3>Let Codex implement against the sealed oracle.</h3>
+            <span class="step-meta">Agent · implement and verify skills</span>
+            <h3>Let the agent implement against the sealed oracle.</h3>
             <pre><code>Use the crucible-implement skill for greet-world, then crucible-verify.</code></pre>
             <p>
               Before the service changes, <code>verify</code> is <strong>red</strong>: the adapter ran the
-              oracle and it failed. Codex writes <code>tasks.md</code>, changes the service, may add ordinary
+              oracle and it failed. The agent writes <code>tasks.md</code>, changes the service, may add ordinary
               tests, and re-runs <code>verify</code> until it is <strong>green</strong>. It must not edit the
               oracle or any sealed artifact.
             </p>
           </article>
 
           <article class="walk-step">
-            <span class="step-meta">Codex · archive skill · one PR</span>
+            <span class="step-meta">Agent · archive skill · one PR</span>
             <h3>Archive on the branch, then open one pull request.</h3>
             <pre><code>Use the crucible-archive skill for greet-world.</code></pre>
             <pre><code>$ git add -A && git commit -m "Implement and archive greet-world"
@@ -992,7 +994,7 @@ $ git push -u origin feature/greet-world</code></pre>
           <article class="card warn">
             <h4>Write it down</h4>
             <p>
-              Record the result, your Codex version, and anything confusing in §3 of the
+              Record the result, your agent and its version, and anything confusing in §3 of the
               <a href="../docs/phase-4r-validation-report.md">validation report</a>. Phase 4R exits only
               when that walkthrough is recorded green.
             </p>

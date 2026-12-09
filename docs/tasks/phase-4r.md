@@ -4,6 +4,8 @@
 > historical reset boundary. P4R-00 through P4R-13 are implemented.
 > P4R-14's executable Spring/JUnit consumer and validation report are
 > implemented; its manual Codex walkthrough remains, and Phase 4R exit waits on it.
+> P4R-14A (Codex-discoverable skills) and P4R-14B (shipped CI workflows) must land
+> before that walkthrough.
 > Test-first and commit-at-every-green-step remain law.
 
 Each task is one focused session unless its own delivery protocol explicitly
@@ -573,3 +575,78 @@ adapter-failure hint no longer blames the judge for project build errors
 (validation report U1–U4).
 The manual Codex walkthrough (`docs/phase-4r-validation-report.md` §3) is
 pending a human operator; PHASES marks Phase 4R done only after it is green.
+
+### P4R-14A · Codex-discoverable generated skills
+
+Tier: Opus / Terra
+
+Depends: P4R-02, P4R-14 (found by its manual walkthrough, finding U7)
+
+Reads: design §3 (skills/commands); `core/src/commands/init.ts` and
+`core/src/skills/`; the installed Codex CLI's skill discovery rules.
+
+Problem: Codex CLI 0.175.0 cannot invoke any generated Crucible skill. `init`
+writes `.codex/skills/<name>/SKILL.md`, but Codex discovers repository skills
+under `.agents/skills/` (user skills under `~/.codex/skills/`), and every
+`SKILL.md` lacks the required YAML frontmatter (`name`, `description`). Claude
+Code commands (`.claude/commands/`) are unaffected.
+
+Delivers: `init` (and `doctor` repair) generates Codex skills at
+`.agents/skills/crucible-<verb>/SKILL.md` with `name` and `description`
+frontmatter derived from the same provider-neutral definition; existing
+`.codex/skills/crucible-*` output is migrated or removed without touching
+non-Crucible skills; docs and the site's "Run it yourself" section name the new
+path.
+
+Acceptance:
+
+- a failing test proves every generated Codex skill is at the discovered path
+  and passes Codex's skill validation rules (frontmatter present, `name`
+  matches the directory, non-empty `description`);
+- re-running `init` on a project initialized with `.codex/skills/` leaves only
+  the discovered layout and preserves unrelated user skills;
+- P4R-13/14 release blockers stay green, and their skill assertions use the new
+  path;
+- a manual check confirms Codex lists `crucible-propose` in the initialized
+  project before the P4R-14 walkthrough is re-run from a fresh project.
+
+Non-scope: changing skill wording or workflow; other agent surfaces.
+
+Status: open — blocks the P4R-14 manual Codex walkthrough.
+
+### P4R-14B · Shipped CI workflows run on real GitHub
+
+Tier: Opus / Terra
+
+Depends: P4R-10, P4R-11, P4R-14 (found by its manual walkthrough, finding U14)
+
+Reads: design §10; `docs/design/p4r-10-target-owned-ci.md`; `ci-templates/`;
+`docs/ci.md`.
+
+Problem: every shipped workflow derives B/H identities from
+`EVENT_PATH: ${{ github.event_path }}`. On a real `pull_request` run that value
+was empty, the identity step threw `ENOENT … open ''`, and no verification ran.
+The release blockers invoke `ci verify` directly and never execute the
+workflow steps, so the shipped CI was never proven on GitHub.
+
+Delivers: `crucible.yml`, `crucible-required.yml`, and `crucible-ai-review.yml`
+read the event payload from the runner-provided `GITHUB_EVENT_PATH` and fail
+closed with a named error if it is missing or unreadable; `init`/`doctor`
+install and repair the corrected advisory workflow.
+
+Acceptance:
+
+- a failing test executes each template's identity-derivation step as GitHub
+  runs it (`GITHUB_EVENT_PATH` set, `github.event_path` not substituted) for
+  `pull_request` and `merge_group` payloads and gets the expected B/H outputs;
+- a missing, empty, or malformed event file fails closed with a named error,
+  never an `ENOENT` on `''`;
+- a test runs each template's steps end to end against a disposable consumer
+  (B/H checkouts through the base-owned `ci verify`), not only `ci verify`;
+- P4R-13/14 release blockers stay green;
+- a re-run of the walkthrough PR shows the advisory check green on GitHub.
+
+Non-scope: changing the trust partition, required-workflow deployment, or AI
+review policy.
+
+Status: open — blocks the P4R-14 walkthrough's PR-verify check.
