@@ -42,6 +42,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { hashAdapterPackage } from '../src/adapters/lockfile.js';
 import { frameworkPinForPackage } from '../src/framework/distribution.js';
+import { pullRequestPayload, runWorkflowJob } from './support/workflow-runner.js';
 
 const CORE_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const MONOREPO = dirname(CORE_ROOT);
@@ -196,11 +197,13 @@ interface CiReport {
 }
 
 /**
- * Exactly the shipped workflow's trusted step: separate exact B, H, and target-
- * tip checkouts; B made available to H without credentials; the base-owned
- * pinned launcher runs `ci verify` from B.
+ * The shipped workflow, executed as GitHub runs it (P4R-14B): the consumer's
+ * installed `.github/workflows/crucible.yml` at B is read from upstream, its
+ * identity step reads the `pull_request` payload from GITHUB_EVENT_PATH, B/H/
+ * target-tip are checked out, B is made available to H, and the base-owned
+ * pinned launcher runs `ci verify` from B. The result is the final step's.
  */
-function prVerify(
+async function prVerify(
   candidateRepo: string,
   baseSha: string,
   headSha: string,
@@ -209,46 +212,18 @@ function prVerify(
 ): Promise<Run> {
   const root = join(scratch, `pr-${label}`);
   rmSync(root, { recursive: true, force: true });
-  mkdirSync(root);
-  const base = join(root, 'base');
-  const candidate = join(root, 'candidate');
-  const tip = join(root, 'target-tip');
-  git(root, 'clone', '-q', '--no-checkout', upstream, base);
-  git(base, 'checkout', '-q', '--detach', baseSha);
-  git(root, 'clone', '-q', '--no-checkout', candidateRepo, candidate);
-  git(candidate, 'checkout', '-q', '--detach', headSha);
-  git(root, 'clone', '-q', '--branch', 'main', upstream, tip);
-  git(candidate, 'fetch', '-q', '--no-tags', base, baseSha);
-  return node(
-    join(base, CLI),
-    [
-      '--json',
-      'ci',
-      'verify',
-      '--event',
-      'pull_request',
-      '--repository',
-      REPOSITORY,
-      '--base-repository',
-      REPOSITORY,
-      '--base-ref',
-      'refs/heads/main',
-      '--base-sha',
-      baseSha,
-      '--candidate-repository',
-      REPOSITORY,
-      '--candidate-sha',
-      headSha,
-      '--event-sha',
-      FAKE_EVENT_SHA,
-      '--candidate-root',
-      candidate,
-      '--target-tip-root',
-      tip,
-    ],
-    base,
+  const run = await runWorkflowJob({
+    workflow: git(upstream, 'show', `${baseSha}:.github/workflows/crucible.yml`),
+    job: 'advisory',
+    eventName: 'pull_request',
+    eventPayload: pullRequestPayload({ repository: REPOSITORY, baseRef: 'main', baseSha, headSha }),
+    repository: REPOSITORY,
+    eventSha: FAKE_EVENT_SHA,
     env,
-  );
+    resolveCheckout: (_repository, ref) => (ref === headSha ? candidateRepo : upstream),
+    workspace: root,
+  });
+  return run.last;
 }
 
 /** PATH shims for every tool a fail-open path might reach for; any call is recorded. */

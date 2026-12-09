@@ -41,6 +41,7 @@ import { parse as parseYaml } from 'yaml';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { frameworkPinForPackage } from '../src/framework/distribution.js';
+import { pullRequestPayload, runWorkflowJob } from './support/workflow-runner.js';
 
 const CORE_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const MONOREPO = dirname(CORE_ROOT);
@@ -166,61 +167,38 @@ interface CiReport {
 }
 
 /**
- * Exactly the shipped workflow's trusted step: separate exact B, H, and target-
- * tip checkouts; B made available to H without credentials; the base-owned
- * pinned launcher runs `ci verify` from B.
+ * The shipped workflow, executed as GitHub runs it (P4R-14B): the consumer's
+ * installed `.github/workflows/crucible.yml` at B is read from upstream, its
+ * identity step reads the `pull_request` payload from GITHUB_EVENT_PATH, B/H/
+ * target-tip are checked out, B is made available to H, and the base-owned
+ * pinned launcher runs `ci verify` from B. The result is the final step's.
  */
-function prVerify(
+async function prVerify(
   candidateRepo: string,
   baseSha: string,
   headSha: string,
   label: string,
   upstream: string = origin,
-): Run {
+): Promise<Run> {
   const root = join(scratch, `pr-${label}`);
   rmSync(root, { recursive: true, force: true });
-  mkdirSync(root);
-  const base = join(root, 'base');
-  const candidate = join(root, 'candidate');
-  const tip = join(root, 'target-tip');
-  git(root, 'clone', '-q', '--no-checkout', upstream, base);
-  git(base, 'checkout', '-q', '--detach', baseSha);
-  git(root, 'clone', '-q', '--no-checkout', candidateRepo, candidate);
-  git(candidate, 'checkout', '-q', '--detach', headSha);
-  git(root, 'clone', '-q', '--branch', 'main', upstream, tip);
-  git(candidate, 'fetch', '-q', '--no-tags', base, baseSha);
-  return result(
-    spawnSync(
-      process.execPath,
-      [
-        join(base, CLI),
-        '--json',
-        'ci',
-        'verify',
-        '--event',
-        'pull_request',
-        '--repository',
-        'acme/generic-consumer',
-        '--base-repository',
-        'acme/generic-consumer',
-        '--base-ref',
-        'refs/heads/main',
-        '--base-sha',
-        baseSha,
-        '--candidate-repository',
-        'acme/generic-consumer',
-        '--candidate-sha',
-        headSha,
-        '--event-sha',
-        FAKE_EVENT_SHA,
-        '--candidate-root',
-        candidate,
-        '--target-tip-root',
-        tip,
-      ],
-      { cwd: base, env, encoding: 'utf8' },
-    ),
-  );
+  const run = await runWorkflowJob({
+    workflow: git(upstream, 'show', `${baseSha}:.github/workflows/crucible.yml`),
+    job: 'advisory',
+    eventName: 'pull_request',
+    eventPayload: pullRequestPayload({
+      repository: 'acme/generic-consumer',
+      baseRef: 'main',
+      baseSha,
+      headSha,
+    }),
+    repository: 'acme/generic-consumer',
+    eventSha: FAKE_EVENT_SHA,
+    env,
+    resolveCheckout: (_repository, ref) => (ref === headSha ? candidateRepo : upstream),
+    workspace: root,
+  });
+  return run.last;
 }
 
 async function packageStubAdapter(): Promise<{ manifest: string; executable: string }> {
@@ -415,7 +393,7 @@ describe('P4R-13 disposable generic consumer lifecycle (release blocker)', () =>
   it(
     'runs init → propose → terminal approval → implement → verify → archive → PR verify, then a regression-guarded second change',
     { timeout: 300_000 },
-    () => {
+    async () => {
       for (const key of ['OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'NODE_OPTIONS']) {
         expect(env[key]).toBeUndefined();
       }
@@ -581,7 +559,7 @@ describe('P4R-13 disposable generic consumer lifecycle (release blocker)', () =>
       cpSync(origin, checkpoint.upstreamBeforeMerge, { recursive: true });
 
       // ── the required PR check: exact B trust inputs judge exact H.
-      const pr = prVerify(repo, firstBase, firstHead, 'first');
+      const pr = await prVerify(repo, firstBase, firstHead, 'first');
       expect(pr.status, pr.stderr + pr.stdout).toBe(0);
       const ci = json<CiReport>(pr);
       expect(ci).toMatchObject({ verdict: 'pass', base_sha: firstBase, candidate_sha: firstHead });
@@ -674,7 +652,7 @@ describe('P4R-13 disposable generic consumer lifecycle (release blocker)', () =>
 
       ok(crucible(repo, 'archive', SECOND), 'second archive');
       const secondHead = commitAll(repo, `Implement and archive ${SECOND}`);
-      const secondPr = prVerify(repo, secondBase, secondHead, 'second');
+      const secondPr = await prVerify(repo, secondBase, secondHead, 'second');
       expect(secondPr.status, secondPr.stderr + secondPr.stdout).toBe(0);
       const secondCi = json<CiReport>(secondPr);
       expect(secondCi.changes.map((change) => change.change)).toEqual([SECOND]);
@@ -704,7 +682,7 @@ describe('P4R-13 disposable generic consumer lifecycle (release blocker)', () =>
     expect(existsSync(join(repo, 'openspec/changes/archive'))).toBe(false);
   });
 
-  it('oracle drift after approval is red locally, blocks archive, and is red in PR verify', () => {
+  it('oracle drift after approval is red locally, blocks archive, and is red in PR verify', async () => {
     const repo = copy(checkpoint.implemented, 'oracle-drift');
     put(repo, FIRST_ORACLE_TEST, read(repo, FIRST_ORACLE_TEST) + '// weakened after approval\n');
     const local = crucible(repo, '--json', 'verify', FIRST);
@@ -718,7 +696,7 @@ describe('P4R-13 disposable generic consumer lifecycle (release blocker)', () =>
     const archived = copy(checkpoint.archived, 'oracle-drift-pr');
     put(archived, FIRST_ORACLE_TEST, read(archived, FIRST_ORACLE_TEST) + '// drift\n');
     const head = commitAll(archived, 'Drift the sealed oracle after archive');
-    const pr = prVerify(archived, firstBase, head, 'oracle-drift', upstreamBeforeMerge());
+    const pr = await prVerify(archived, firstBase, head, 'oracle-drift', upstreamBeforeMerge());
     expect(pr.status).toBe(1);
     expect(json<CiReport>(pr).verdict).toBe('fail');
   });
@@ -762,7 +740,7 @@ describe('P4R-13 disposable generic consumer lifecycle (release blocker)', () =>
     expect(existsSync(join(repo, 'openspec/changes', FIRST, 'approval.yaml'))).toBe(false);
   });
 
-  it('direct trust edits cannot change the candidate verdict or bypass the pinned judge', () => {
+  it('direct trust edits cannot change the candidate verdict or bypass the pinned judge', async () => {
     // Candidate weakens its own enforcement config and swaps adapter bytes while
     // its unit suite and oracle are red: exact B's config and adapter still judge.
     const repo = copy(checkpoint.archived, 'trust-edit');
@@ -795,7 +773,7 @@ describe('P4R-13 disposable generic consumer lifecycle (release blocker)', () =>
       inventory([{ id: FIRST_TARGET, file: FIRST_ORACLE_TEST, status: 'fail' }]),
     );
     const head = commitAll(repo, 'Candidate edits its own trust inputs');
-    const pr = prVerify(repo, firstBase, head, 'trust-edit', upstreamBeforeMerge());
+    const pr = await prVerify(repo, firstBase, head, 'trust-edit', upstreamBeforeMerge());
     expect(pr.status).toBe(1);
     const report = json<CiReport>(pr).changes[0]!.report;
     expect(check(report, 'suites').status).toBe('fail');
@@ -810,7 +788,7 @@ describe('P4R-13 disposable generic consumer lifecycle (release blocker)', () =>
     expect(run.stdout).not.toContain('PASS');
   });
 
-  it('an incomplete or missing archive is red in PR verify', () => {
+  it('an incomplete or missing archive is red in PR verify', async () => {
     const repo = copy(checkpoint.archived, 'incomplete-archive');
     const archive = join(
       'openspec/changes/archive',
@@ -818,13 +796,13 @@ describe('P4R-13 disposable generic consumer lifecycle (release blocker)', () =>
     );
     rmSync(join(repo, archive, 'decisions.md'));
     const head = commitAll(repo, 'Drop a schema-declared artifact from the archive');
-    const pr = prVerify(repo, firstBase, head, 'incomplete-archive', upstreamBeforeMerge());
+    const pr = await prVerify(repo, firstBase, head, 'incomplete-archive', upstreamBeforeMerge());
     expect(pr.status).not.toBe(0);
     expect(pr.stderr + pr.stdout).toContain('CI_ARCHIVE_INCOMPLETE');
 
     const unarchived = copy(checkpoint.implemented, 'unarchived');
     const unarchivedHead = commitAll(unarchived, 'Open a PR without archiving');
-    const missing = prVerify(
+    const missing = await prVerify(
       unarchived,
       firstBase,
       unarchivedHead,

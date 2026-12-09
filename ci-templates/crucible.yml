@@ -25,14 +25,24 @@ jobs:
         id: identities
         env:
           EVENT_NAME: ${{ github.event_name }}
-          EVENT_PATH: ${{ github.event_path }}
           EVENT_SHA: ${{ github.sha }}
           TARGET_REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
           node <<'NODE'
           const fs = require('node:fs');
-          const event = JSON.parse(fs.readFileSync(process.env.EVENT_PATH, 'utf8'));
+          const fail = (code, detail) => { console.error(`${code}: ${detail}`); process.exit(1); };
+          const eventPath = process.env.GITHUB_EVENT_PATH;
+          if (!eventPath) fail('CRUCIBLE_EVENT_PATH_MISSING', 'GITHUB_EVENT_PATH is not set by the runner');
+          let raw;
+          try { raw = fs.readFileSync(eventPath, 'utf8'); }
+          catch (error) { fail('CRUCIBLE_EVENT_UNREADABLE', `cannot read ${eventPath}: ${error.code ?? error.message}`); }
+          let event;
+          try { event = JSON.parse(raw); }
+          catch { fail('CRUCIBLE_EVENT_MALFORMED', `${eventPath} is not valid JSON`); }
+          if (event === null || typeof event !== 'object' || Array.isArray(event)) {
+            fail('CRUCIBLE_EVENT_MALFORMED', `${eventPath} is not a JSON object`);
+          }
           const eventName = process.env.EVENT_NAME;
           const targetRepository = process.env.TARGET_REPOSITORY;
           let baseRepository, baseRef, baseSha, candidateRepository, candidateSha;

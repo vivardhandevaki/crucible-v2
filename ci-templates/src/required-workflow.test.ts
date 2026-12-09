@@ -59,8 +59,12 @@ describe('P4R-10B organization-ruleset required workflow', () => {
   it('derives exact event B/H values before checkout and revalidates them in the base CLI', () => {
     const identities = step('derive exact');
     const execute = step('verify exact');
-    expect(identities.env?.EVENT_PATH).toBe('${{ github.event_path }}');
-    expect(identities.run).toContain('process.env.EVENT_PATH');
+    // U14: `github.event_path` is not an expression context (it expands to ''); the
+    // runner-provided GITHUB_EVENT_PATH is the only valid source. Behavior is proven
+    // by executing the step in identity-step.test.ts.
+    expect(text).not.toContain('github.event_path');
+    expect(identities.env).not.toHaveProperty('EVENT_PATH');
+    expect(identities.run).toContain('process.env.GITHUB_EVENT_PATH');
     expect(identities.run).toContain('pull_request');
     expect(identities.run).toContain('merge_group');
     expect(identities.run).toContain('[0-9a-f]{40}');
