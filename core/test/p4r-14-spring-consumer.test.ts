@@ -762,7 +762,7 @@ describe('P4R-14 disposable Spring Boot/JUnit consumer lifecycle (release blocke
     rmSync(join(repo, 'openspec/changes', FIRST, 'approval.yaml'));
     const implement = await crucible(repo, 'implement', FIRST);
     expect(implement.status).toBe(2);
-    expect(implement.stderr).toContain('approve');
+    expect(implement.stderr).toContain(`${CLI} approve ${FIRST}`);
     expect((await crucible(repo, 'archive', FIRST)).status).toBe(2);
     expect(existsSync(join(repo, 'openspec/changes/archive'))).toBe(false);
   });
@@ -802,10 +802,15 @@ describe('P4R-14 disposable Spring Boot/JUnit consumer lifecycle (release blocke
       // line, and no report (pass or otherwise) is emitted.
       expect(run.status).toBe(3);
       expect(run.stdout).toBe('');
-      const error = (JSON.parse(run.stderr) as { error: { code: string; message: string } }).error;
+      const error = (
+        JSON.parse(run.stderr) as { error: { code: string; message: string; hint: string } }
+      ).error;
       expect(error.code).toBe('ADAPTER_TRANSPORT');
       expect(error.message).toContain('`mvn test-compile` failed');
       expect(error.message).toContain('GreetingService.java');
+      // U4: the hint sends the reader to the reported project build failure.
+      expect(error.hint).toMatch(/project/i);
+      expect(error.hint).not.toMatch(/^The adapter is part of the TCB/);
     },
   );
 
