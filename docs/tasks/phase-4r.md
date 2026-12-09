@@ -697,4 +697,19 @@ Acceptance:
 
 Non-scope: changing verify's checks, the approval gate, or archive contents.
 
-Status: open — does not block the Phase 4R walkthrough.
+Design gate (review of attempt 1, finding U17): U8 and part of U9 come from
+parked tier/diff-cap/routing/trajectory machinery that is still live in reset
+`verify`, `approve`, and `init`, contrary to design §12; `diff-cap` is the only
+local consumer of the diff base. Before implementation, a Fable / Sol design
+pass decides whether to remove that machinery from the reset lifecycle (then
+U8 disappears rather than needing smarter diff-base discovery) or to ratify a
+size cap as an active reset policy, and amends design §12 accordingly. That
+pass also fixes the U9 `status` rule: a green `verify` leaves no artifact, so
+"advance after a green verify" is not derivable without a cache; a candidate
+rule is `Next: archive` once `tasks.md` exists, because `archive` re-runs
+`verify` and refuses red.
+
+Also in scope once the design gate is settled: U15 (`approve` prints the
+bundle twice) and U16 (`propose` labels its validation `verify … PASS`).
+
+Status: open — design gate first; does not block the Phase 4R walkthrough.

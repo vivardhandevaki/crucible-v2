@@ -49,6 +49,10 @@ takes roughly four minutes locally; the whole file roughly six.
 | U12 | The legacy `approve` staleness path (`BUNDLE_STALE`) still suggests `--confirm-consistency`, which the reset `approve` CLI no longer accepts. It is reachable only through the legacy generation ledger. | Open — follow-up: remove the stale suggestion or the legacy path. |
 | U13 | Manual walkthrough: after `archive`, `crucible status greet-world` reports phase `absent` and suggests `propose`, as if the change never existed. | Open — task **P4R-14C**: when an archived change of that name exists, `status` reports it as archived, names the archive directory, and suggests no further step for it. |
 | U14 | Manual walkthrough: on the first real GitHub PR (greeting-app #1), the installed **Crucible Advisory** workflow failed in its first step before any verification: `EVENT_PATH: ${{ github.event_path }}` evaluated empty, so reading the event file threw `ENOENT … open ''`. The same pattern is in `ci-templates/crucible.yml`, `crucible-required.yml`, and `crucible-ai-review.yml`. Release blockers call `ci verify` directly and never execute the workflow steps, so this was not caught. | Open — task **P4R-14B**; blocks the walkthrough's PR-verify check. |
+| U15 | Manual walkthrough: `approve` prints the complete review bundle twice — once through the pager before the prompts, and again after `y` (`approve.cli.ts` writes `result.render` after sealing). | Open — task **P4R-14C**: print only the confirmation line after sealing. |
+| U16 | Manual walkthrough: `propose` reports its own validation as `verify greet-world: PASS` (`renderReport`'s default label), which reads as a green verify before any code exists and compounds U10. `amend` already passes its own label. | Open — task **P4R-14C**: label the report `propose`. |
+| U17 | Manual walkthrough: parked tier, routing, diff-cap, and trajectory machinery is still live in the reset lifecycle (`approve` prints `tier: not computed`; `verify` prints `tier: standard`, `routing: auto`, runs `diff-cap`, and emits the trajectory warning; `init` writes `tiers` and `trajectory` into `crucible.yaml`). Design §12 parks these. `diff-cap` is the only local consumer of the diff base, so this is the root cause of U8 and part of U9. | Open — **design decision before P4R-14C**: remove the parked machinery from reset `verify`/`approve`/`init` (matches §12), or ratify a size cap as an active reset policy. |
+| U18 | Manual walkthrough: the archive directory is dated by UTC (`2026-12-09-greet-world` for a run at 00:40 IST on 10 December). Deterministic, but surprising. | Open — document the UTC date in the archive skill/help text. |
 
 ## 3. Manual Codex walkthrough (human-performed)
 
@@ -80,15 +84,18 @@ not edit anything under `.crucible/`, `crucible.yaml`, or `openspec/schemas/`.
 
 **Record**
 
-| Check | Result |
-| --- | --- |
-| Started with `crucible init`; no undocumented command used | pending |
-| Generated Codex skills drove propose/implement/verify/archive | pending |
-| Approval performed only in a separate terminal | pending |
-| No Crucible-byte edits | pending |
-| One branch, one archived change, one PR, verify green | pending |
-| Felt like OpenSpec plus one explicit approval gate | pending |
-| Operator, date, Codex version, notes | pending |
+| Check | Attempt 1 (2026-12-10, Claude Code) | Exit record (Codex) |
+| --- | --- | --- |
+| Started with `crucible init`; no undocumented command used | Pass with caveat: `verify` needed `--diff-base main` / `git remote set-head origin --auto`, both from CLI hints (U8) | pending |
+| Generated Codex skills drove propose/implement/verify/archive | **Fail for Codex**: Codex could not discover the skills (U7); Claude Code commands drove the flow instead | pending |
+| Approval performed only in a separate terminal | Pass: `approve --approved-by` in the operator's terminal; the agent never attempted approval; full bundle and test code reviewed (U15) | pending |
+| No Crucible-byte edits | Pass: no edits to `.crucible/`, `crucible.yaml`, or schemas; sealed oracle bytes in PR commit `bb84da0` match the approval hash (`82771bd9…`) | pending |
+| One branch, one archived change, one PR, verify green | Partial: one branch, complete archive, one PR (greeting-app #1), local verify green; the PR's advisory check failed before verifying (U14); the oracle was never seen red before implementation (U10, U16) | pending |
+| Felt like OpenSpec plus one explicit approval gate | Mostly: the gate was clear, but status/verify noise from parked machinery (U9, U13, U17) confused the flow | pending |
+| Operator, date, Codex version, notes | vivardhandevaki · 2026-12-10 · Codex CLI 0.175.0 (skills not discovered) · Claude Code used for the run | pending |
+
+Attempt 1 is **not green**. Re-run with Codex in a fresh project after P4R-14A
+and P4R-14B land (P4R-14C is recommended first but does not block).
 
 ## 4. Exit decision
 
