@@ -15,7 +15,7 @@
 // this module only defines and loads the law it is judged against.
 
 import { fileURLToPath } from 'node:url';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
@@ -107,10 +107,13 @@ export function readRubric(path: string): Rubric {
   return parseRubric(text, path);
 }
 
-// dist/review/rubric.js (or src/review/rubric.ts) → core/ root → assets/.
-// The asset lives OUTSIDE src/ so tsc leaves it untouched; the ../../ walk is
-// uniform across the source tree and the built tree (rootDir: src, outDir: dist).
-const assetsRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'assets');
+// Source/dist tree: dist/review/rubric.js (or src/review/rubric.ts) → core/ root →
+// assets/ (outside src/ so tsc leaves it untouched). Packaged bundle: the single
+// crucible.mjs sits beside an assets/ directory. Same two-layout probe as init.ts.
+const moduleDir = dirname(fileURLToPath(import.meta.url));
+const assetsRoot = existsSync(join(moduleDir, 'assets'))
+  ? join(moduleDir, 'assets')
+  : join(moduleDir, '..', '..', 'assets');
 
 /** Absolute path to the framework-shipped default rubric. */
 export function defaultRubricPath(): string {
