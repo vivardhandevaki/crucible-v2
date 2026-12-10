@@ -69,6 +69,8 @@ export function registerInit(program: Command): void {
         report.actions.filter((a) => a.kind === kind).map((a) => a.relpath);
       for (const rel of byKind('created')) process.stdout.write(`  created  ${rel}\n`);
       for (const rel of byKind('updated')) process.stdout.write(`  updated  ${rel}\n`);
+      for (const rel of byKind('removed'))
+        process.stdout.write(`  removed  ${rel} (legacy layout)\n`);
       for (const rel of byKind('skipped'))
         process.stdout.write(`  skipped  ${rel} (kept your version)\n`);
       const unchanged = byKind('unchanged').length;

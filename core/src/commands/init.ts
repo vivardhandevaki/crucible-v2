@@ -41,6 +41,8 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
+  rmSync,
+  rmdirSync,
   statSync,
   writeFileSync,
 } from 'node:fs';
@@ -142,7 +144,7 @@ export interface InitOptions {
 }
 
 /** What init did to one target path. `skipped` = a conflict the caller declined. */
-export type InitActionKind = 'created' | 'updated' | 'unchanged' | 'skipped';
+export type InitActionKind = 'created' | 'updated' | 'unchanged' | 'skipped' | 'removed';
 export interface InitAction {
   relpath: string;
   kind: InitActionKind;
@@ -242,7 +244,7 @@ export async function init(options: InitOptions, deps: InitDeps): Promise<InitRe
   for (const name of WORKFLOW_NAMES) {
     await writeFullFile(
       root,
-      join('.codex', 'skills', name, 'SKILL.md'),
+      join('.agents', 'skills', name, 'SKILL.md'),
       workflow.codex[name],
       deps,
       apply,
@@ -255,6 +257,10 @@ export async function init(options: InitOptions, deps: InitDeps): Promise<InitRe
       apply,
     );
   }
+
+  // 2.6. Codex discovers repository skills under `.agents/skills/` only; earlier
+  //      versions wrote `.codex/skills/`. Remove just our own legacy files.
+  migrateLegacyCodexSkills(root, apply);
 
   // 3. Schema bundles — copied verbatim from @crucible/schemas (never generated;
   //    OpenSpec rejects the custom `oracles` artifact id — spike D5). Each bundle
@@ -349,6 +355,25 @@ function readAsset(...segments: string[]): string {
  * `confirmOverwrite` says so (else `skipped`). This is the workhorse for every
  * whole-file install surface (config, rubric, prompts, schema files, workflow).
  */
+/**
+ * P4R-14A: delete the Crucible-generated `.codex/skills/crucible-*` layout,
+ * then prune directories it leaves empty. Non-Crucible skills are untouched.
+ */
+function migrateLegacyCodexSkills(root: string, apply: (a: InitAction) => void): void {
+  for (const name of WORKFLOW_NAMES) {
+    const dir = join(root, '.codex', 'skills', name);
+    const file = join(dir, 'SKILL.md');
+    if (!existsSync(file)) continue;
+    rmSync(file);
+    apply({ relpath: join('.codex', 'skills', name, 'SKILL.md'), kind: 'removed' });
+    if (readdirSync(dir).length === 0) rmdirSync(dir);
+  }
+  for (const rel of [join('.codex', 'skills'), '.codex']) {
+    const dir = join(root, rel);
+    if (existsSync(dir) && readdirSync(dir).length === 0) rmdirSync(dir);
+  }
+}
+
 async function writeFullFile(
   root: string,
   relpath: string,

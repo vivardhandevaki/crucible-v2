@@ -612,7 +612,12 @@ Acceptance:
 
 Non-scope: changing skill wording or workflow; other agent surfaces.
 
-Status: open — blocks the P4R-14 manual Codex walkthrough.
+Status: code complete — `init` writes `.agents/skills/crucible-<verb>/SKILL.md`
+with `name`/`description` frontmatter (path confirmed from the Codex skills docs
+and the Codex 0.175.0 binary, which embeds `.agents/skills` as repository-scoped),
+and removes only its own legacy `.codex/skills/crucible-*` files; release blockers
+assert the new path. Remaining human step: confirm Codex lists `crucible-propose`
+in an initialized project before the P4R-14 walkthrough is re-run.
 
 ### P4R-14B · Shipped CI workflows run on real GitHub
 

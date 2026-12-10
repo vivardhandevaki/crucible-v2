@@ -21,4 +21,15 @@ describe('P4R-02 generated active-session workflow', () => {
       expect(body).toContain('active agent session');
     }
   });
+
+  it('gives the Codex skills name/description frontmatter and leaves Claude commands untouched', () => {
+    const workflow = renderWorkflow();
+    for (const name of Object.keys(workflow.codex) as (keyof typeof workflow.codex)[]) {
+      expect(workflow.codex[name]).toMatch(
+        new RegExp(`^---\\nname: ${name}\\ndescription: [^\\n]+\\n---\\n# ${name}\\n`),
+      );
+      expect(workflow.claude[name].startsWith(`# ${name}\n`)).toBe(true);
+      expect(workflow.codex[name].endsWith(workflow.claude[name])).toBe(true);
+    }
+  });
 });
