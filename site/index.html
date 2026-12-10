@@ -369,14 +369,14 @@
           <a class="button" href="#status">See what is built</a>
         </div>
         <div class="status-strip">
-          <span class="badge">P4R · in progress</span>
+          <span class="badge">P4R · complete</span>
           <div>
             <strong>Refreshed 9 December 2026:</strong> P4R-00 through P4R-13 are implemented, and
             P4R-14's generic and Spring/JUnit consumer release blockers are green. Optional AI review
             is available and defaults to off. The manual Codex walkthrough
             (<a href="#try">Run it yourself</a>) remains.
             This page explains the P4R contract; the <a href="#status">build status</a> distinguishes
-            completed work from planned behavior. Phase 5 remains blocked.
+            completed work from planned behavior. Phase 5 is unblocked.
           </div>
         </div>
         <details class="insight" open>
@@ -1328,21 +1328,21 @@ $ git push -u origin feature/greet-world</code></pre>
         <p class="subhead">
           The repository preserves completed evidence without pretending that every historical mechanism
           belongs in the product. Disposable generic and Spring consumers now prove the reset lifecycle
-          end to end; Phase 5 remains blocked until the manual Codex walkthrough is recorded green.
+          end to end; Phase 5 was blocked until the manual Codex walkthrough was recorded green, which happened on 10 December 2026.
         </p>
         <p class="reading">
-          <strong>Implementation snapshot, 9 December 2026:</strong>
+          <strong>Implementation snapshot, 10 December 2026:</strong>
           P4R-00 through P4R-13 are implemented. P4R-14's executable generic and Spring/JUnit
           consumer release blockers are green and its validation report is written; the manual
-          Codex walkthrough is the last Phase 4R exit item. The reset is not yet release-qualified.
+          Codex walkthrough was recorded green on 10 December 2026 (Codex CLI 0.175.0), which meets the Phase 4R exit; Phase 5 is unblocked.
         </p>
         <div class="roadmap">
           <article class="phase"><div class="phase-id">PHASES 0–1</div><div><strong>Foundation and tracer bullet</strong><p>TypeScript monorepo, pinned OpenSpec, artifact operations, seals, stub adapter, and the first thin lifecycle.</p></div><span class="badge done">complete</span></article>
           <article class="phase"><div class="phase-id">PHASE 2</div><div><strong>Deepened experimental loop</strong><p>Archive, richer traceability, approval UX, doctor, why, reviewer, and several policy experiments. Some are now parked rather than blindly ported.</p></div><span class="badge done">evidence retained</span></article>
           <article class="phase"><div class="phase-id">PHASE 3</div><div><strong>Real Java/JUnit adapter</strong><p>Maven and Gradle conformance, Spring flow evidence, content-hashed packaging, and Codex compatibility.</p></div><span class="badge done">complete</span></article>
           <article class="phase"><div class="phase-id">PHASE 4</div><div><strong>Consumer validation and reactive hardening experiment</strong><p>Validation exposed architectural failure. The final experiment is preserved at <code>p4-experimental-final-2026-08-24</code>, not used as the reset implementation base.</p></div><span class="badge halted">halted</span></article>
-          <article class="phase"><div class="phase-id">PHASE 4R</div><div><strong>Framework reset</strong><p>P4R-00 through P4R-13 are implemented: the local lifecycle, distribution, Java/JUnit work, target-owned deterministic CI, optional independent AI review, framework maintenance, and the generic consumer. P4R-14's Spring/JUnit consumer is green; the manual Codex walkthrough remains.</p></div><span class="badge active">walkthrough next</span></article>
-          <article class="phase"><div class="phase-id">PHASE 5</div><div><strong>Fresh production consumer validation</strong><p>Begins only after the generic consumer, Spring/JUnit consumer, and manual Codex walkthrough are all green and non-skipped.</p></div><span class="badge blocked">blocked</span></article>
+          <article class="phase"><div class="phase-id">PHASE 4R</div><div><strong>Framework reset</strong><p>P4R-00 through P4R-14B are implemented: the local lifecycle, distribution, Java/JUnit work, target-owned deterministic CI, optional independent AI review, framework maintenance, both consumers, Codex-discoverable skills, and CI workflows proven on real GitHub. The manual Codex walkthrough was recorded green on 10 December 2026; P4R-14C UX polish remains open.</p></div><span class="badge done">complete</span></article>
+          <article class="phase"><div class="phase-id">PHASE 5</div><div><strong>Fresh production consumer validation</strong><p>Unblocked: the generic consumer, Spring/JUnit consumer, and manual Codex walkthrough are all green and non-skipped.</p></div><span class="badge active">next</span></article>
         </div>
         <h3>The reset build, at a glance</h3>
         <div class="table-wrap">
@@ -1356,7 +1356,7 @@ $ git push -u origin feature/greet-world</code></pre>
               <tr><td>P4R-11</td><td>Independent optional AI review, default off, with strict modes, an isolated CI transport, and validated verdicts.</td><td>Complete</td></tr>
               <tr><td>P4R-12</td><td>Separate, explicitly confirmed framework-maintenance command.</td><td>Complete</td></tr>
               <tr><td>P4R-13</td><td>Disposable generic consumer proving the full reset lifecycle, including trusted PR verification and regression on a second change.</td><td>Complete · release blocker</td></tr>
-              <tr><td>P4R-14</td><td>Spring/JUnit consumer with adapter-executed red/green oracles, the validation report, and the manual Codex walkthrough.</td><td>Executable evidence green · walkthrough pending · blocks Phase 5</td></tr>
+              <tr><td>P4R-14</td><td>Spring/JUnit consumer with adapter-executed red/green oracles, the validation report, and the manual Codex walkthrough.</td><td>Executable evidence green · Codex walkthrough green (2026-12-10)</td></tr>
             </tbody>
           </table>
         </div>
@@ -1373,7 +1373,7 @@ $ git push -u origin feature/greet-world</code></pre>
         <div class="statement">
           <strong>Release law:</strong> unit tests and template assertions are not consumer evidence.
           Required generic and Spring lifecycle tests must be named, discovered, non-skipped, and green.
-          Phase 5 cannot start until P4R-14 records both executable flows and the manual UX walkthrough.
+          Phase 5 may start: P4R-14 recorded both executable flows and the manual UX walkthrough.
         </div>
       </div>
     </section>

@@ -3,9 +3,9 @@
 > **Status: ratified 2026-08-24.** P4R-00 and P4R-01 establish the design and
 > historical reset boundary. P4R-00 through P4R-13 are implemented.
 > P4R-14's executable Spring/JUnit consumer and validation report are
-> implemented; its manual Codex walkthrough remains, and Phase 4R exit waits on it.
-> P4R-14A (Codex-discoverable skills) and P4R-14B (shipped CI workflows; done) must land
-> before that walkthrough.
+> implemented, and its manual Codex walkthrough was recorded green on 2026-12-10
+> after P4R-14A (Codex-discoverable skills) and P4R-14B (shipped CI workflows)
+> landed. P4R-14C remains open and does not block exit.
 > Test-first and commit-at-every-green-step remain law.
 
 Each task is one focused session unless its own delivery protocol explicitly
@@ -573,8 +573,9 @@ is a named release blocker. The init next-step, managed `AGENTS.md` text, CLI
 hints, and `status` next-actions use the project-local launcher form, and the
 adapter-failure hint no longer blames the judge for project build errors
 (validation report U1–U4).
-The manual Codex walkthrough (`docs/phase-4r-validation-report.md` §3) is
-pending a human operator; PHASES marks Phase 4R done only after it is green.
+The manual Codex walkthrough (`docs/phase-4r-validation-report.md` §3) was
+recorded green on 2026-12-10 (attempt 2, greeting-app-3 PR #1); PHASES marks
+Phase 4R done.
 
 ### P4R-14A · Codex-discoverable generated skills
 
