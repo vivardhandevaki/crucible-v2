@@ -39,7 +39,9 @@ export function registerApprove(program: Command): void {
         },
         terminalDeps(options.approvedBy!, adapter.resolve.bind(adapter)),
       );
-      process.stdout.write(result.render + '\n');
+      // U15 (design §5): an interactive approval already paged the review surface
+      // before the prompts, so only `--yes` (which pages nothing) prints it here.
+      if (options.yes === true) process.stdout.write(result.render + '\n');
       if (result.approved)
         process.stdout.write(
           `Approved ${change}; sealed ${result.sealedFiles?.length ?? 0} files.\n`,

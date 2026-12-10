@@ -58,7 +58,7 @@ function renderOne(name: WorkflowName): string {
   const command = verb === 'submit' ? `${CLI} status <change>` : `${CLI} ${verb} <change>`;
   const implementStep =
     verb === 'implement'
-      ? 'For implement, do not author code until its preflight confirms the current seal; author `tasks.md` first, then code and ordinary tests.\n'
+      ? 'For implement, do not author code until its preflight confirms the current seal: author `tasks.md` first, then run `.crucible/bin/crucible verify <change>` once BEFORE editing any code and report the current-change oracle failing (skip this when the preflight omits it, as for a refactor). If a current-change oracle already passes, stop and report it to the human: it may not pin the new behavior and an amendment may be needed. If it is red, then implement code and ordinary tests, re-running verify until it is green.\n'
       : '';
   const amendStep =
     verb === 'amend'

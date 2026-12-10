@@ -5,13 +5,9 @@
 // supplies live dependencies at invocation time and maps the verdict to the exit
 // code.
 //
-// This is the *authoritative* enforcement path (design phase-2.md §2): it loads
-// the enforcement config — from `--config-from` in CI (the target-branch rule,
-// invariant 7) or the working tree locally — and assembles the diff facts from
-// git, so verify recomputes the tier (invariant 8), enforces the per-tier diff
-// cap, and emits the routing decision CI's `route` job consumes. In this context
-// an uncomputable diff is exit 3 (fail-closed, invariant 3) — never "assume
-// trivial"; the git edge below throws rather than guessing.
+// Phase 4R (design §12): no tier, routing, diff cap, or trajectory is computed, so
+// no git diff is assembled for feature or refactor changes. The diff base is
+// resolved lazily, only inside the bugfix red-on-base edge below (design §6).
 //
 // A red verdict is signaled with `CheckFailure` (exit 1) AFTER the report is
 // rendered — so `--json` writes the report to stdout, not an error object. A
@@ -25,11 +21,10 @@
 // directly tested (verify.test.ts); the tracer (P1-16) wires a real stub-adapter
 // client into these deps.
 
-import { join } from 'node:path';
 import type { Command } from 'commander';
 import { loadPinnedAdapterClient } from '../adapters/runtime.js';
 import { verify, type VerifyDeps } from './verify.js';
-import { computeDiffFacts, defaultBase } from './diff-facts.js';
+import { defaultBase } from './diff-facts.js';
 import { liveWorktreeGit, runReproductionOnBase } from '../reproduction/reproduction.js';
 import { renderReport } from '../verifyx/report.js';
 import {
@@ -37,7 +32,6 @@ import {
   resolveEnforcementRoot,
   type EnforcementConfig,
 } from '../config/enforcement.js';
-import { recordSnapshotTier } from '../state/state.js';
 import { createLiveNotifier } from '../notify/live.js';
 import { CheckFailure } from '../util/errors.js';
 import { runDeclaredSuites } from './suites.js';
@@ -46,12 +40,14 @@ import { runDeclaredSuites } from './suites.js';
 export function registerVerify(program: Command): void {
   program
     .command('verify')
-    .description('Run lint, oracles, tier/diff-cap, and hash checks; report green/red')
+    .description(
+      'Run traceability, oracle, regression, suite, and approval checks; report green/red',
+    )
     .argument('<change>', 'the change name to verify (openspec/changes/<change>/)')
     .option(
       '--diff-base <ref>',
-      'the git ref to diff against for tier/cap computation ' +
-        '(CI passes origin/<base_ref>; default: merge-base of HEAD and origin/HEAD)',
+      'the base commit for a bugfix change red-on-base run only (feature and refactor ' +
+        'changes need none); default: merge-base of HEAD and origin/HEAD',
     )
     .action(async (change: string, opts: { diffBase?: string }) => {
       const root = process.cwd();
@@ -63,16 +59,6 @@ export function registerVerify(program: Command): void {
       const config: EnforcementConfig = loadEnforcementConfig(configRoot);
 
       const report = await verify({ root, change, config }, liveVerifyDeps(root, opts.diffBase));
-
-      // Best-effort (invariant 11): cache the recomputed tier for `status` to
-      // display. Never blocks the verdict — a display cache is convenience.
-      if (report.tier) {
-        try {
-          recordSnapshotTier(join(root, 'openspec', 'changes', change, 'state.yaml'), report.tier);
-        } catch {
-          /* convenience-never-enforcement: a failed cache write is silent. */
-        }
-      }
 
       const json = program.opts().json === true;
       if (json) {
@@ -90,7 +76,7 @@ export function registerVerify(program: Command): void {
       await createLiveNotifier(root)({
         kind: 'verify',
         change,
-        summary: `${report.verdict.toUpperCase()}${report.tier ? ` — tier ${report.tier}` : ''}`,
+        summary: report.verdict.toUpperCase(),
       });
 
       // A red verdict exits 1 (architecture.md §2) — a verdict, not an error. The
@@ -112,7 +98,6 @@ export function liveVerifyDeps(
     resolve: (targets) => adapter.resolve(targets),
     run: (oracles) => adapter.run(oracles),
     runSuites: (suites) => runDeclaredSuites(root, suites),
-    diffFacts: () => computeDiffFacts(root, diffBase),
     // The bugfix red-on-base run: check out the merge-base into a throwaway
     // worktree (real git edge) and run the reproduction oracles there. The
     // adapter that resolves + runs the targets is still `init`-pinned (P2), so

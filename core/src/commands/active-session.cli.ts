@@ -129,11 +129,18 @@ async function writeProposalInstructions(program: Command, change: string): Prom
     writeInstructions(program, change, 'propose');
     return;
   }
+  if (current.phase === 'archived') {
+    throw preconditionError(
+      'CHANGE_ARCHIVED',
+      `Change ${change} is already archived at ${current.archive}; an archived promise is never reopened.`,
+      'Choose a new change name for further work, or `.crucible/bin/crucible propose <new-change>`.',
+    );
+  }
   if (current.phase !== 'proposed') {
     throw preconditionError(
       'PROPOSAL_ALREADY_ADVANCED',
       `Change ${change} is ${current.phase}; proposal authoring is only available before approval.`,
-      current.next,
+      current.next ?? '',
     );
   }
 
@@ -143,6 +150,9 @@ async function writeProposalInstructions(program: Command, change: string): Prom
     { resolve: (targets) => adapter.resolve(targets) },
   );
   if (program.opts().json === true) process.stdout.write(JSON.stringify(result) + '\n');
-  else process.stdout.write(`${renderReport(result.report)}\n${result.reviseInstruction}\n`);
+  else
+    process.stdout.write(
+      `${renderReport(result.report, 'propose')}\n${result.reviseInstruction}\n`,
+    );
   if (result.report.verdict === 'fail') throw new CheckFailure();
 }

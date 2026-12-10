@@ -5,6 +5,7 @@
 import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadApproval, verifyApproval } from '../artifacts/approval.js';
+import { loadOracles } from '../artifacts/oracles.js';
 import { preconditionError } from '../util/errors.js';
 
 export interface ImplementationPreflight {
@@ -57,12 +58,23 @@ export function preflightImplementation(options: {
   const tasksRel = join(changeRel, 'tasks.md');
   const hasTasks =
     existsSync(join(changeDir, 'tasks.md')) && statSync(join(changeDir, 'tasks.md')).size > 0;
+  // U10 (design §6): run verify once BEFORE any code change and report the oracle
+  // red. Steering only (invariant 10); omitted when the change has no
+  // current-change oracle (refactor), where there is nothing to see red.
+  const oraclesPath = join(changeDir, 'oracles.md');
+  const hasOracles = existsSync(oraclesPath) && loadOracles(oraclesPath).length > 0;
+  const verifyCommand = `\`.crucible/bin/crucible verify ${options.change}\``;
+  const first = hasOracles
+    ? `Approval is current. First author ${tasksRel}; then run ${verifyCommand} once BEFORE changing any code and report the current-change oracle failing. ` +
+      'If a current-change oracle already passes, stop and report it to the human: it may not pin the new behavior and an amendment may be needed. ' +
+      'If it is red, then implement code and ordinary tests. '
+    : `Approval is current. First author ${tasksRel}; then implement code and ordinary tests. `;
   return {
     action: 'implement',
     change: options.change,
     phase: hasTasks ? 'implemented' : 'approved',
     instruction: hasTasks
-      ? `Approval is current. Continue implementation code and ordinary tests without editing sealed artifacts or bound oracle tests. Run \`.crucible/bin/crucible verify ${options.change}\` after each change.`
-      : `Approval is current. First author ${tasksRel}; then implement code and ordinary tests. Do not edit sealed artifacts or bound oracle tests. Run \`.crucible/bin/crucible verify ${options.change}\` after each change.`,
+      ? `Approval is current. Continue implementation code and ordinary tests without editing sealed artifacts or bound oracle tests. Run ${verifyCommand} after each change.`
+      : `${first}Do not edit sealed artifacts or bound oracle tests. Run ${verifyCommand} after each change.`,
   };
 }

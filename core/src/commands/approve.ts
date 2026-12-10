@@ -309,7 +309,10 @@ export async function approve(options: ApproveOptions, deps: ApproveDeps): Promi
   // `tier/` module runs after the injected git edge already assembled the facts
   // (an uncomputable diff has already thrown exit 3 there).
   let decision: TierDecision | undefined;
-  if (options.config && deps.diffFacts) {
+  // Parked (P4R-14C, design §12): the reset CLI passes neither a config nor a git
+  // edge here, so no tier is computed or shown. The branch stays reachable only to
+  // injected callers that supply a full legacy risk/tiers config.
+  if (options.config?.risk && options.config.tiers && deps.diffFacts) {
     const facts = deps.diffFacts();
     decision = computeTier(
       {
@@ -317,7 +320,7 @@ export async function approve(options: ApproveOptions, deps: ApproveDeps): Promi
         touchedPaths: facts.touchedPaths,
         diffLines: facts.diffLines,
       },
-      options.config,
+      { risk: options.config.risk, tiers: options.config.tiers },
     );
   }
   const critical = decision?.tier === 'critical';

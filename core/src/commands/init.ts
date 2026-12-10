@@ -557,53 +557,21 @@ function claudeBridgeBlock(): string {
 
 /**
  * Render `crucible.yaml` from the charter §Reference Shape with the answers'
- * adapter + unit command filled in. The risk globs are the shipped default set
- * (TCB paths + common critical surfaces); a project tightens them after init.
+ * adapter + unit command filled in (P4R-14C: no parked risk/tier keys).
  */
 function renderCrucibleYaml(answers: InitAnswers): string {
   const runners = answers.runners.map((r) => JSON.stringify(r)).join(', ');
   const paths = answers.paths.map((p) => JSON.stringify(p)).join(', ');
   return `# Crucible enforcement config (charter §Configuration & Reviewer Law).
-# ENFORCEMENT ONLY: risk globs, tiers, adapters, suites, trajectory, audit.
-# In CI this file is read from the *target* branch, never the PR branch
-# (invariant 7). Convenience (models, notify) lives in .crucible/settings.yaml.
-risk:
-  critical: # any match → tier critical, human review required
-    - "src/**/auth/**"
-    - "src/**/payments/**"
-    - "db/migrations/**"
-    - "**/pom.xml" # dependency changes
-    - "**/build.gradle*"
-    - "AGENTS.md" # canonical agent instructions
-    - "CLAUDE.md" # Claude compatibility bridge
-    - ".agents/**" # shared agent skills and instructions
-    - ".codex/**" # Codex project configuration
-    - ".claude/**" # Claude Code project configuration
-    - ".github/workflows/**" # CI is TCB
-    - ".crucible/**" # harness is TCB (settings.yaml carved out below)
-    - "openspec/schemas/**" # workflow definition is TCB
-    - "crucible.yaml" # this file governs itself
-  exempt:
-    - ".crucible/settings.yaml"
-    - ".crucible/local.yaml"
-
-tiers:
-  trivial: { diff_cap: 150 }
-  standard: { diff_cap: 400 }
-  critical: { diff_cap: 400, mutation: blocking }
-
+# ENFORCEMENT ONLY: adapters and suites. In CI this file is read from the *target*
+# branch, never the PR branch (invariant 7). Convenience (models, notify) lives in
+# .crucible/settings.yaml. The historical risk/tiers/trajectory/audit blocks are
+# parked in Phase 4R and are not written (design §12).
 adapters:
   ${answers.adapter}: { runners: [${runners}], paths: [${paths}] }
 
 suites:
   unit: ${JSON.stringify(answers.unitCommand)} # the project's standard invocation
-
-trajectory:
-  require_local_verify: true
-  iteration_budget: 12
-
-audit:
-  sample_rate: 0.1 # of auto-merges → weekly digest
 `;
 }
 

@@ -17,17 +17,10 @@
 //      approval.yaml exists, so a pre-approve verify (during propose) skips it
 //      cleanly rather than failing.
 //
-// On the authoritative path (the real CLI / CI, where enforcement config + the
-// diff-facts edge are supplied) it ALSO recomputes the tier (invariant 8) from
-// the diff, enforces the per-tier diff cap as a fourth check (a breach is a red
-// verdict naming the tier + cap), and attaches the tier + the merge-path routing
-// (auto | human) to the report (design phase-2.md §2). Given neither input it
-// runs the three P1 checks only — the inner-loop / pre-approve verify path.
-//
-// An override.yaml in the bundle is the 2am escape hatch (charter §Override;
-// design phase-2.md §3): it forces the verdict green-with-`override`, forces
-// routing → human regardless of tier, and emits the ratchet-issue payload CI
-// files — a loud, self-repairing bypass, never a quiet one.
+// Phase 4R (P4R-14C, design §12): verify computes no tier, routing, diff cap, or
+// trajectory stamp, and honours no override.yaml (P4R-14D). The verdict is exactly
+// the checks' verdict. The only consumer of a git diff base is the bugfix
+// red-on-base run, injected as `runOnBase`.
 //
 // Verdict is `fail` if any check is red; the CLI layer maps that to exit 1 via
 // `CheckFailure` (a verdict, not an error). Fail-closed (invariant 3): a
@@ -51,22 +44,16 @@ import type { OracleResult } from '../adapters/types.js';
 import {
   aggregate,
   approvalCheck,
-  diffCapCheck,
   oraclesCheck,
   regressionCheck,
   suitesCheck,
   reproductionCheck,
-  routingFor,
   traceabilityCheck,
-  trajectoryStamp,
   type CheckResult,
-  type ReportExtras,
   type DeclaredSuiteResult,
   type VerifyReport,
 } from '../verifyx/report.js';
 import { collectArchivedRequirementIds, collectRegressionSuite } from '../regression/regression.js';
-import { computeTier } from '../tier/tier.js';
-import { localVerifyRecorded } from '../state/state.js';
 import type { EnforcementConfig } from '../config/enforcement.js';
 import { preconditionError } from '../util/errors.js';
 
@@ -105,15 +92,6 @@ export interface VerifyDeps {
    * `run` above like any other oracle.
    */
   runOnBase?: (oracles: readonly Oracle[]) => Promise<OracleResult[]>;
-  /**
-   * Assemble the diff facts (touched paths + changed lines) vs the diff base —
-   * the git edge, injected so the core stays deterministic (design §2, following
-   * the P1-14 `StatusDeps` precedent). In an enforcement context an uncomputable
-   * diff is exit 3 (the live edge throws; never "assume trivial"). Supplied only
-   * on the authoritative CLI/CI path; omitted → verify skips tier computation and
-   * behaves as in P1 (the inner-loop / pre-approve verify).
-   */
-  diffFacts?: () => DiffFacts;
 }
 
 /** verify invocation options. `root` is the repo root the seal is relative to. */
@@ -183,43 +161,6 @@ export async function verify(options: VerifyOptions, deps: VerifyDeps): Promise<
   // recomputes the tier (invariant 8's stance, applied to change types).
   assertTypeConformance(type, gatherTypeFacts(changeDir, oracles));
 
-  // Tier / routing / diff-cap — computed ONLY when the caller supplied enforcement
-  // config AND the diff-facts edge (the authoritative CLI/CI path). The `tier/`
-  // module is pure (invariant 12): the git edge already ran in `deps.diffFacts`,
-  // and an uncomputable diff has already thrown exit 3 there (design §2). Without
-  // both inputs verify runs the P1 checks only (inner-loop / pre-approve verify).
-  let extras: ReportExtras = {};
-  let capCheck: CheckResult | undefined;
-  if (options.config && deps.diffFacts) {
-    const facts = deps.diffFacts();
-    const decision = computeTier(
-      {
-        // A spec delta guarantees ≥ standard (invariant 8, rule 2). A refactor
-        // carries no spec delta (its correctness is the regression suite), so it
-        // is tiered by diff size alone; a feature always has one.
-        specDelta: requirements.length > 0,
-        touchedPaths: facts.touchedPaths,
-        diffLines: facts.diffLines,
-      },
-      options.config,
-    );
-    const routing = routingFor(decision);
-    extras = { tier: decision, routing };
-    capCheck = diffCapCheck(decision);
-  }
-
-  // Trajectory stamp (P2-11; charter §278; design phase-2.md §6). ONLY when the
-  // project opted in via `trajectory.require_local_verify` (the authoritative
-  // config path — CI). ADVISE-LEVEL: the stamp + advisory ride `extras`, never a
-  // `check`, so they surface without ever moving the verdict (invariant 11 — a
-  // parked trajectory check, capture now judge later). The state read is
-  // best-effort (invariant 1: the derived audit trail is never read to gate) —
-  // an absent/malformed log reads as "not run" rather than failing verify closed.
-  if (options.config?.trajectory.require_local_verify) {
-    const ran = localVerifyRecorded(join(changeDir, 'state.yaml'));
-    extras.trajectory = trajectoryStamp(ran);
-  }
-
   const checks: CheckResult[] = [];
 
   // Check 1 — traceability lint (the cheap gate; no tests run). The archived-REQ
@@ -230,10 +171,6 @@ export async function verify(options: VerifyOptions, deps: VerifyDeps): Promise<
   const lint = await lintTraceability(requirements, oracles, deps.resolve, archivedReqIds);
   const trace = traceabilityCheck(lint);
   checks.push(trace);
-
-  // Check 2 — diff cap (config-only; independent of the lint gate). A breach is a
-  // red verdict naming the tier + cap (design §2). Present only on the config path.
-  if (capCheck) checks.push(capCheck);
 
   // Declared unit/build/lint/typecheck suites are independent from oracle
   // traceability. Run all of them and preserve their configured names in the
@@ -299,5 +236,5 @@ export async function verify(options: VerifyOptions, deps: VerifyDeps): Promise<
     }
   }
 
-  return aggregate(change, checks, extras);
+  return aggregate(change, checks);
 }

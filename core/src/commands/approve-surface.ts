@@ -96,8 +96,10 @@ export function renderOverview(input: OverviewInput, style: SurfaceStyle): strin
     input;
   const lines: string[] = [];
 
-  const tier = decision ? decision.tier : 'not computed';
-  lines.push(bold(`APPROVE ${change} · type: ${type} · tier: ${tier}`, style));
+  // The reset review surface shows no tier (P4R-14C, design §5, §12); only an
+  // injected legacy decision adds one.
+  const tierSegment = decision ? ` · tier: ${decision.tier}` : '';
+  lines.push(bold(`APPROVE ${change} · type: ${type}${tierSegment}`, style));
   if (decision) {
     for (const reason of decision.reasons) lines.push(dim(`  tier: ${reason}`, style));
   }

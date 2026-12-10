@@ -1,7 +1,9 @@
 // Enforcement config — `crucible.yaml` (charter §Configuration & Reviewer Law).
 //
-// This is the ONE file that decides what merges: risk globs, tiers, adapters,
-// suites, trajectory, audit. In CI it is read from the *target* branch, never
+// This is the ONE file that decides what merges: adapters and suites (and the
+// optional ai_review mode). The historical risk/tiers/trajectory/audit blocks are
+// still parsed but parked (P4R-14C): no reset command reads them. In CI it is read
+// from the *target* branch, never
 // the PR branch (invariant 7 / charter §The Target-Branch Rule) — the seam for
 // that is `resolveEnforcementRoot`, wired by the verify command / CI template.
 //
@@ -45,12 +47,14 @@ const auditSchema = z.strictObject({
 // (tiers/adapters/suites) key on names the project chooses; their *values* are
 // still strict-validated.
 const enforcementSchema = z.strictObject({
-  risk: riskSchema,
-  tiers: z.record(z.string(), tierSchema),
+  // Legacy blocks (P4R-14C, design §12): still accepted and strictly validated so
+  // existing projects keep loading, but NO reset command reads them.
+  risk: riskSchema.optional(),
+  tiers: z.record(z.string(), tierSchema).optional(),
   adapters: z.record(z.string(), adapterSchema).default({}),
   suites: z.record(z.string(), z.string()).default({}),
-  trajectory: trajectorySchema,
-  audit: auditSchema,
+  trajectory: trajectorySchema.optional(),
+  audit: auditSchema.optional(),
   // Optional independent check. Never used by deterministic verify.
   ai_review: z
     .strictObject({

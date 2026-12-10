@@ -39,7 +39,8 @@ import { type ChangeType, readChangeType } from '../changetype/changetype.js';
 import { preconditionError } from '../util/errors.js';
 
 /** The phases status can derive from artifacts alone (no oracle run — design §9). */
-export type StatusPhase = 'absent' | 'proposed' | 'approval-void' | 'approved' | 'implemented';
+export type StatusPhase =
+  'absent' | 'proposed' | 'approval-void' | 'approved' | 'implemented' | 'archived';
 
 /** Injected non-deterministic edge — so status's core stays reproducible. */
 export interface StatusDeps {
@@ -66,8 +67,13 @@ export interface StatusReport {
   change: string;
   /** Derived from the artifacts, never from state.yaml's recorded phase. */
   phase: StatusPhase;
-  /** The exact next command to run for this phase (a teaching surface). */
-  next: string;
+  /**
+   * The exact next command to run for this phase (a teaching surface). `null`
+   * when nothing further applies (archived, P4R-14C design §3).
+   */
+  next: string | null;
+  /** Present only when phase === 'archived': the repo-relative archive directory. */
+  archive?: string;
   /** Advisory, non-blocking warnings (config-differs). Empty in the clean case. */
   warnings: string[];
   /** Present only when phase === 'approval-void': the sealed files that changed. */
@@ -92,7 +98,7 @@ export function status(options: StatusOptions, deps: StatusDeps): StatusReport {
   const changeRel = join('openspec', 'changes', change);
   const changeDir = join(root, changeRel);
 
-  const derived = derivePhase(root, changeDir);
+  const derived = derivePhase(root, changeDir, change);
 
   // State is not an enforcement input or a recovery mechanism. A resumed session
   // reads the same artifact truth as a fresh session, without creating a cache.
@@ -108,6 +114,7 @@ export function status(options: StatusOptions, deps: StatusDeps): StatusReport {
     change,
     phase: derived.phase,
     next: nextCommand(derived.phase, change),
+    ...(derived.archive ? { archive: derived.archive } : {}),
     warnings,
     ...(derived.voidMismatches ? { voidMismatches: derived.voidMismatches } : {}),
     ...(changeType ? { changeType } : {}),
@@ -118,26 +125,31 @@ export function status(options: StatusOptions, deps: StatusDeps): StatusReport {
 interface DerivedPhase {
   phase: StatusPhase;
   voidMismatches?: string[];
+  archive?: string;
 }
 
 /**
  * Derive the phase from the artifacts on disk (invariant 1) — presence + validity
  * + the approval hash check, no oracle run:
  *
- *   no change dir            → absent
- *   bundle parses, no seal   → proposed
- *   seal present but void    → approval-void
- *   seal valid, no tasks.md  → approved
- *   seal valid + tasks.md    → implemented
+ *   no change dir, no archive → absent
+ *   no change dir, archived   → archived (names the archive directory)
+ *   bundle parses, no seal    → proposed
+ *   seal present but void     → approval-void
+ *   seal valid, no tasks.md   → approved
+ *   seal valid + tasks.md     → implemented (next: archive, which re-runs verify)
  *
  * A malformed bundle artifact or corrupt approval.yaml throws exit 3 from its
  * parser (fail-closed, invariant 3) — status does not mask a broken sealed
  * artifact. "implemented" is deliberately coarse: without running oracles status
- * cannot tell a passing implementation from a red one; verify grades that.
+ * cannot tell a passing implementation from a red one. A green verify leaves no
+ * artifact and a cache may not decide (invariants 1, 12), so it points at
+ * `archive`, which re-runs verify and refuses red (P4R-14C, design §3).
  */
-function derivePhase(root: string, changeDir: string): DerivedPhase {
+function derivePhase(root: string, changeDir: string, change: string): DerivedPhase {
   if (!existsSync(changeDir)) {
-    return { phase: 'absent' };
+    const archive = findArchive(root, change);
+    return archive ? { phase: 'archived', archive } : { phase: 'absent' };
   }
 
   // Bundle validity = the artifacts parse (fail-closed on malformed, invariant 3).
@@ -181,7 +193,7 @@ function validateBundle(changeDir: string): void {
 }
 
 /** The exact next command for each phase (architecture.md §2: exit-2-style teaching). */
-function nextCommand(phase: StatusPhase, change: string): string {
+function nextCommand(phase: StatusPhase, change: string): string | null {
   switch (phase) {
     case 'absent':
       return `.crucible/bin/crucible propose ${change}`;
@@ -192,8 +204,28 @@ function nextCommand(phase: StatusPhase, change: string): string {
     case 'approved':
       return `.crucible/bin/crucible implement ${change}`;
     case 'implemented':
-      return `.crucible/bin/crucible verify ${change}`;
+      return `.crucible/bin/crucible archive ${change}`;
+    case 'archived':
+      return null;
   }
+}
+
+/**
+ * The archive directory for a change: `openspec/changes/archive/<YYYY-MM-DD>-<change>`,
+ * matched exactly (so `world` never matches `2026-12-10-greet-world`); the
+ * lexically last when several exist. Pure filesystem read (invariant 12).
+ */
+function findArchive(root: string, change: string): string | undefined {
+  const archiveRel = join('openspec', 'changes', 'archive');
+  const archiveDir = join(root, archiveRel);
+  if (!existsSync(archiveDir)) return undefined;
+  const escaped = change.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const pattern = new RegExp(`^\\d{4}-\\d{2}-\\d{2}-${escaped}$`);
+  const matches = readdirSync(archiveDir)
+    .filter((name) => pattern.test(name) && statSync(join(archiveDir, name)).isDirectory())
+    .sort();
+  const last = matches[matches.length - 1];
+  return last === undefined ? undefined : join(archiveRel, last);
 }
 
 /**
@@ -241,7 +273,14 @@ export function renderStatus(report: StatusReport): string {
   lines.push(`Change: ${report.change}`);
   lines.push(`Phase:  ${report.phase}`);
   if (report.changeType) lines.push(`Type:   ${report.changeType}`);
-  lines.push(`Next:   ${report.next}`);
+  if (report.next === null) {
+    lines.push(`Next:   none — archived at ${report.archive}; commit it and open the PR`);
+  } else {
+    lines.push(`Next:   ${report.next}`);
+    if (report.phase === 'implemented') {
+      lines.push('        (archive re-runs verify and refuses a red change)');
+    }
+  }
   if (report.voidMismatches && report.voidMismatches.length > 0) {
     lines.push('');
     lines.push('Void seal — these sealed files changed or went missing since approval:');
