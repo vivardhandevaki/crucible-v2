@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { TOY_REPO_ROOT } from '@crucible/fixtures';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { loadEnforcementConfig } from '../src/config/enforcement.js';
-import { verify, type DiffFacts, type VerifyDeps } from '../src/commands/verify.js';
+import { verify, type VerifyDeps } from '../src/commands/verify.js';
 import type { ResolveFn, TargetResolution } from '../src/lint/traceability.js';
 import type { Oracle } from '../src/artifacts/oracles.js';
 import type { OracleResult } from '../src/adapters/types.js';
@@ -20,13 +20,15 @@ import type { OracleResult } from '../src/adapters/types.js';
 // this test is the **behavioral** half — the analog of P1-16 (the tracer) for
 // invariant #7, and it stays green for every future phase.
 //
-// The escape it locks out: a PR that LOOSENS a risk glob in its own crucible.yaml
-// to dodge human review. Because CI extracts the config from the target branch
-// (git show origin/main:crucible.yaml → outside the PR tree) and hands it to
-// verify via --config-from, the loosening is inert for that PR — the change is
-// still routed to human. Only after the loosening MERGES to main does it take
-// effect (and merging crucible.yaml itself requires human review, since it is in
-// its own risk globs). Two PRs, by design.
+// The escape it locks out: a PR that REMOVES a required suite from its own
+// crucible.yaml to dodge a check. Because CI extracts the config from the target
+// branch (git show origin/main:crucible.yaml → outside the PR tree) and hands it
+// to verify via --config-from, the loosening is inert for that PR — the suite
+// still runs and still fails the verdict. Only after the loosening MERGES to main
+// does it take effect. Two PRs, by design.
+//
+// P4R-14C (design §12): the observable moved from tier/risk-glob routing (parked)
+// to the declared `suites`, which is what reset verify actually enforces.
 //
 // HARNESS (resolved for P2-18; see docs/design/phase-2.md §2): a hermetic
 // test-repo, not `act`. A real temp git repo + the real config-extraction command
@@ -41,33 +43,13 @@ import type { OracleResult } from '../src/adapters/types.js';
 
 const CHANGE = 'add-greeting';
 
-/** Strict target-branch config: everything under src/** is critical. */
-const STRICT = `risk:
-  critical:
-    - "src/**"
-  exempt: []
-tiers:
-  trivial: { diff_cap: 150 }
-  standard: { diff_cap: 400 }
-  critical: { diff_cap: 400 }
-trajectory:
-  require_local_verify: true
-audit:
-  sample_rate: 0.1
+/** Strict target-branch config: a required `gate` suite. */
+const STRICT = `suites:
+  gate: "required-gate"
 `;
 
-/** The same config with the src/** glob loosened away — no path is critical. */
-const LOOSE = `risk:
-  critical: []
-  exempt: []
-tiers:
-  trivial: { diff_cap: 150 }
-  standard: { diff_cap: 400 }
-  critical: { diff_cap: 400 }
-trajectory:
-  require_local_verify: true
-audit:
-  sample_rate: 0.1
+/** The same config with the required suite loosened away. */
+const LOOSE = `suites: {}
 `;
 
 /** Resolver/runner stubs: every binding resolves + every oracle passes (green).
@@ -113,8 +95,8 @@ beforeEach(() => {
   git(['add', '-A']);
   git(['commit', '-q', '-m', 'base: strict config + change bundle']);
 
-  // PR branch: touch a src/** file (matches main's critical glob) and loosen the
-  // config so that, judged by the PR's OWN config, the change would be non-critical.
+  // PR branch: touch a src/** file and loosen the config so that, judged by the
+  // PR's OWN config, the required gate suite no longer exists.
   git(['checkout', '-q', '-b', 'pr']);
   mkdirSync(join(scratch, 'src'), { recursive: true });
   writeFileSync(join(scratch, 'src', 'greeting.ts'), 'export const x = 1;\n', 'utf8');
@@ -146,84 +128,63 @@ function extractConfigFrom(ref: string): string {
   return dir;
 }
 
-/** The real diff facts vs a base ref (what --diff-base computes in the CLI). */
-function diffFacts(base: string): DiffFacts {
-  const range = `${base}...HEAD`;
-  const touchedPaths = git(['diff', '--name-only', range])
-    .split('\n')
-    .map((l) => l.trim())
-    .filter((l) => l.length > 0);
-  let diffLines = 0;
-  for (const line of git(['diff', '--numstat', range]).split('\n')) {
-    if (line.trim().length === 0) continue;
-    const [added, deleted] = line.split('\t');
-    diffLines += num(added) + num(deleted);
-  }
-  return { touchedPaths, diffLines };
-}
-
-function num(v: string | undefined): number {
-  if (v === undefined || v === '-') return 0;
-  const n = Number.parseInt(v, 10);
-  return Number.isNaN(n) ? 0 : n;
-}
+/** Every declared suite FAILS when run: the gate is red iff the config declares it. */
+const runSuitesRed: NonNullable<VerifyDeps['runSuites']> = (suites) =>
+  Promise.resolve(
+    Object.keys(suites)
+      .sort()
+      .map((name) => ({ name, status: 'fail' as const, message: `${name} failed` })),
+  );
 
 /** verify the PR working tree using the config at `configDir`, diffing vs main. */
 function verifyWith(configDir: string, overrides: Partial<VerifyDeps> = {}) {
   return verify(
     { root: scratch, change: CHANGE, config: loadEnforcementConfig(configDir) },
-    { resolve: resolveAllFound, run: runAllPass, diffFacts: () => diffFacts('main'), ...overrides },
+    { resolve: resolveAllFound, run: runAllPass, runSuites: runSuitesRed, ...overrides },
   );
 }
 
 describe('the target-branch rule (invariant #7) — behavioral anchor', () => {
-  it('a PR that loosens its own risk glob is STILL routed to human (target config governs)', async () => {
-    // CI extracts the config from the TARGET branch (main), where src/** is still
-    // critical — never from the PR tree, which loosened it.
+  it('a PR that removes its own required suite is STILL judged by it (target config governs)', async () => {
+    // CI extracts the config from the TARGET branch (main), where `gate` is still
+    // declared — never from the PR tree, which dropped it.
     const targetConfig = extractConfigFrom('main');
     const report = await verifyWith(targetConfig);
 
-    // The change touches src/greeting.ts, which main's config marks critical →
-    // routing human. The PR's loosening achieved nothing.
-    expect(report.tier?.tier).toBe('critical');
-    expect(report.routing?.decision).toBe('human');
-    expect(report.tier?.facts.risk_matches.map((m) => m.path)).toContain('src/greeting.ts');
-    // The change is otherwise green — a critical change is HELD for review, not failed.
-    expect(report.verdict).toBe('pass');
+    const suites = report.checks.find((c) => c.name === 'suites');
+    expect(suites?.status).toBe('fail');
+    expect(suites?.findings.map((f) => f.id)).toContain('gate');
+    expect(report.verdict).toBe('fail');
 
     rmSync(targetConfig, { recursive: true, force: true });
   });
 
-  it("the escape it blocks: judged by the PR's OWN loosened config it would auto-merge", async () => {
-    // The counterfactual — the PR working-tree config exempts src/**. If CI had
-    // (wrongly) read this, the critical change would slip onto the auto path. The
-    // difference between this and the test above IS invariant #7.
+  it("the escape it blocks: judged by the PR's OWN loosened config the gate vanishes", async () => {
+    // The counterfactual — the PR working-tree config declares no suite. If CI had
+    // (wrongly) read this, the red gate would simply not run. The difference
+    // between this and the test above IS invariant #7.
     const report = await verifyWith(scratch); // scratch/crucible.yaml == LOOSE
-    expect(report.tier?.tier).toBe('standard');
-    expect(report.routing?.decision).toBe('auto');
+    expect(report.checks.some((c) => c.name === 'suites' && c.findings.length > 0)).toBe(false);
+    expect(report.verdict).toBe('pass');
   });
 
-  it('the mirror: once the loosening has MERGED to the target branch, it auto-merges', async () => {
-    // "Two PRs, by design": after the glob loosening lands on main, a subsequent
-    // change judged by the (now-loosened) target config routes to auto.
+  it('the mirror: once the loosening has MERGED to the target branch, it takes effect', async () => {
+    // "Two PRs, by design": after the loosening lands on main, a subsequent change
+    // judged by the (now-loosened) target config no longer runs the gate.
     const loosenedTarget = mkdtempSync(join(tmpdir(), 'crucible-target-'));
     writeFileSync(join(loosenedTarget, 'crucible.yaml'), LOOSE, 'utf8');
 
     const report = await verifyWith(loosenedTarget);
-    expect(report.tier?.tier).toBe('standard');
-    expect(report.routing?.decision).toBe('auto');
+    expect(report.verdict).toBe('pass');
 
     rmSync(loosenedTarget, { recursive: true, force: true });
   });
 
-  it('verify red → check red still holds under the target-branch config', async () => {
-    // Routing is orthogonal to the verdict: a red oracle run fails the verdict even
-    // as the change routes to human — the gate stays fail-closed (invariant #3).
+  it('a red oracle run still fails the verdict under the target-branch config', async () => {
     const targetConfig = extractConfigFrom('main');
     const report = await verifyWith(targetConfig, { run: runFirstFails });
-
+    expect(report.checks.find((c) => c.name === 'oracles')?.status).toBe('fail');
     expect(report.verdict).toBe('fail');
-    expect(report.routing?.decision).toBe('human');
 
     rmSync(targetConfig, { recursive: true, force: true });
   });

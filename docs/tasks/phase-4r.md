@@ -5,8 +5,8 @@
 > P4R-14's executable Spring/JUnit consumer and validation report are
 > implemented, and its manual Codex walkthrough was recorded green on 2026-12-10
 > after P4R-14A (Codex-discoverable skills) and P4R-14B (shipped CI workflows)
-> landed. P4R-14C (design gate settled 2026-12-10) and P4R-14D (found by that
-> gate) remain open and do not block exit.
+> landed. P4R-14C (walkthrough UX fixes, design gate settled 2026-12-10) and
+> P4R-14D (parked override bypass, found by that gate) are implemented.
 > Test-first and commit-at-every-green-step remain law.
 
 Each task is one focused session unless its own delivery protocol explicitly
@@ -860,9 +860,24 @@ Rebuilding with `npm run build && npm run package` rewrites
 `adapters/java-junit/package/java-junit.mjs` with a non-reproducible jar (U11).
 Run `git checkout` on it before every commit.
 
-Status: open. The design gate was settled on 2026-12-10, and design §3, §5,
-§6, §8, and §12 carry the decisions. The task is ready for an implementation
-session. It does not block Phase 5.
+Status: done 2026-12-10 — implemented as specified:
+`verify`/`ci verify`/`archive` compute no tier, routing, diff cap, or
+trajectory and write no state cache; `approve` shows no tier and prints the
+surface once; `init` writes only `adapters` and `suites`; the enforcement loader
+accepts the legacy blocks as optional; the diff base is resolved only for the
+bugfix red-on-base run (`defaultBase` hint names `git remote set-head origin
+--auto`); `status` points at `archive` once `tasks.md` is non-empty and reports
+an `archived` phase; `propose` refuses an archived name (`CHANGE_ARCHIVED`);
+the implement preflight and skill run `verify` red before any code; `propose`
+labels its report. Evidence: `core/test/p4r-14c-walkthrough-ux.test.ts` (real
+git, `git push -u`, packaged release) plus unit tests in `status.test.ts`,
+`verify.test.ts`, `enforcement.test.ts`, `init.test.ts`,
+`implement-preflight.test.ts`, `workflow.test.ts`, `approve.test.ts`, and
+`diff-facts.test.ts`. `target-branch-rule.test.ts` now anchors invariant 7 on a
+required `suites` entry instead of risk-glob routing; `worked-examples` and
+`p3-08` drop their tier/routing assertions. Left parked and unreferenced:
+`tier/`, `state/`, `escalate`, `routing`/`diffCapCheck`/`trajectoryStamp` in
+`report.ts`. Did not block Phase 5.
 
 ### P4R-14D · Remove the parked override bypass from reset verify
 

@@ -275,10 +275,6 @@ async function doCiVerify(substrate: AgentSubstrate, base = 'target/main', head 
     {
       resolve: (targets) => adapter.resolve(targets),
       run: (oracles) => adapter.run(oracles),
-      diffFacts: () => ({
-        touchedPaths: [APP_REL, TEST_REL, join(CHANGE_REL, 'proposal.md')],
-        diffLines: 40,
-      }),
     },
   );
 }
@@ -322,13 +318,9 @@ describe.skipIf(REAL)('P3-08 Spring Boot loop (FakeSubstrate in CI)', () => {
 
       const ci = await doCiVerify(fakeReviewer('feature/head'));
       expect(ci.verdict).toBe('pass');
-      expect(ci.tier?.computed).toBe('standard');
-      expect(ci.checks.map((check) => check.name)).toEqual([
-        'traceability',
-        'diff-cap',
-        'oracles',
-        'approval',
-      ]);
+      // P4R-14C (design §12): no tier / diff-cap in the reset lifecycle.
+      expect('tier' in ci).toBe(false);
+      expect(ci.checks.map((check) => check.name)).toEqual(['traceability', 'oracles', 'approval']);
       expect(ci.checks.every((check) => check.status === 'pass')).toBe(true);
     },
   );

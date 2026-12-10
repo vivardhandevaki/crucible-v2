@@ -39,7 +39,7 @@ import { escalate } from '../src/commands/escalate.js';
 import { implement } from '../src/commands/implement.js';
 import { propose } from '../src/commands/propose.js';
 import { review } from '../src/commands/review.js';
-import { verify, type DiffFacts, type VerifyDeps } from '../src/commands/verify.js';
+import { verify, type VerifyDeps } from '../src/commands/verify.js';
 import { FakeSubstrate } from '../src/substrate/fake.js';
 import type { AgentSubstrate, SubstrateRequest } from '../src/substrate/types.js';
 
@@ -49,7 +49,7 @@ import type { AgentSubstrate, SubstrateRequest } from '../src/substrate/types.js
 // flows executable on toy repo"). One integration test per charter §Worked
 // Examples flow, on fixtures/toy-repo:
 //
-//   1. Standard feature  — spec delta, no risk path → tier standard, routing AUTO.
+//   1. Standard feature  — spec delta, green all the way (P4R-14C: no tier/routing).
 //   2. Pure refactor     — no spec delta → tier trivial; correctness = the
 //                          regression suite (a broken PAST promise turns it red).
 //   3. Critical path     — risk-glob match → tier critical; mid-flight ambiguity
@@ -157,19 +157,6 @@ function implementSubstrate(): FakeSubstrate {
   });
 }
 
-// ─── Diff facts (the git edge, injected — design phase-2.md §2) ───────────────
-//
-// Tier is computed from the diff, independent of the bundle's contents: a change
-// whose diff touches a risk glob is critical no matter what the artifacts say. The
-// toy crucible.yaml routes `src/**/auth/**` (among others) to critical.
-
-function facts(touchedPaths: string[], diffLines: number): () => DiffFacts {
-  return () => ({ touchedPaths, diffLines });
-}
-const NON_RISK = facts(['src/greeting.ts'], 30); // spec delta + non-risk → standard
-const SMALL_NON_RISK = facts(['src/greeting.ts'], 12); // no spec delta, < 150 cap → trivial
-const RISK_PATH = facts(['src/app/auth/login.ts'], 20); // risk-glob match → critical
-
 // ─── The real adversarial reviewer edge (a canned PASS verdict, real evaluator) ─
 //
 // The historical reviewer is evaluated separately from verify. We run the REAL `commands/review`
@@ -243,18 +230,14 @@ function doImplement(change: string, substrate: AgentSubstrate) {
 }
 
 /** Deterministic verify plus separately checked historical reviewer evidence. */
-async function doVerify(
-  change: string,
-  diffFacts: () => DiffFacts,
-  extra: Partial<VerifyDeps> = {},
-) {
+async function doVerify(change: string, extra: Partial<VerifyDeps> = {}) {
   const { resolve, run } = adapterDeps(scratch);
   // Historical Phase 2 reviewer evidence is checked separately from verify.
   const reviewed = await reviewEdge(scratch, change)();
   expect(reviewed.check.status).toBe('pass');
   return verify(
     { root: scratch, change, config: loadEnforcementConfig(scratch) },
-    { resolve, run, diffFacts, ...extra },
+    { resolve, run, ...extra },
   );
 }
 
@@ -291,12 +274,11 @@ describe.skipIf(process.env['CRUCIBLE_REAL_SUBSTRATE'] === '1')(
       expect((await doImplement(FEATURE, implementSubstrate())).report.verdict).toBe('pass');
 
       // CI authority verify: tier recomputed from the diff, reviewer run, all green.
-      const report = await doVerify(FEATURE, NON_RISK);
+      const report = await doVerify(FEATURE);
       expect(report.verdict).toBe('pass');
-      expect(report.tier?.tier).toBe('standard');
-      expect(report.tier?.facts.risk_matches).toEqual([]);
-      // The mechanical proof of "auto-merge": routing is auto for a green standard tier.
-      expect(report.routing?.decision).toBe('auto');
+      // P4R-14C (design §12): no tier or routing is computed in the reset lifecycle.
+      expect('tier' in report).toBe(false);
+      expect('routing' in report).toBe(false);
       // Reviewer evidence was checked separately; it cannot alter this report.
       expect(report.checks.some((c) => c.name === 'review')).toBe(false);
       expect(report.checks.every((c) => c.status === 'pass')).toBe(true);
@@ -398,10 +380,10 @@ describe.skipIf(process.env['CRUCIBLE_REAL_SUBSTRATE'] === '1')(
         ).report.verdict,
       ).toBe('pass');
 
-      const report = await doVerify(REFACTOR, SMALL_NON_RISK);
+      const report = await doVerify(REFACTOR);
       expect(report.verdict).toBe('pass');
-      expect(report.tier?.tier).toBe('trivial');
-      expect(report.routing?.decision).toBe('auto');
+      expect('tier' in report).toBe(false);
+      expect('routing' in report).toBe(false);
       // The change added no oracles; the regression suite ran in full and passed.
       const regression = report.checks.find((c) => c.name === 'regression');
       expect(regression?.status).toBe('pass');
@@ -427,7 +409,7 @@ describe.skipIf(process.env['CRUCIBLE_REAL_SUBSTRATE'] === '1')(
       for (const t of tests) if (t.id === ARCHIVED_TARGET) t.status = 'fail';
       writeFileSync(testsPath, JSON.stringify(tests, null, 2));
 
-      const report = await doVerify(REFACTOR, SMALL_NON_RISK);
+      const report = await doVerify(REFACTOR);
       expect(report.verdict).toBe('fail');
       const regression = report.checks.find((c) => c.name === 'regression');
       expect(regression?.status).toBe('fail');
@@ -510,13 +492,12 @@ describe.skipIf(process.env['CRUCIBLE_REAL_SUBSTRATE'] === '1')(
       // implement resumes and runs green now that both gates pass again.
       expect((await doImplement(FEATURE, implementSubstrate())).report.verdict).toBe('pass');
 
-      // CI authority: the risk-glob match makes this critical, and critical NEVER
-      // auto-merges — it routes to a human even fully green (the gate's whole point).
-      const report = await doVerify(FEATURE, RISK_PATH);
+      // CI authority: verify is green with the escalation cleared. The parked
+      // tier/routing machinery (P4R-14C) is no longer part of the report.
+      const report = await doVerify(FEATURE);
       expect(report.verdict).toBe('pass');
-      expect(report.tier?.tier).toBe('critical');
-      expect(report.tier?.facts.risk_matches[0]?.glob).toBe('src/**/auth/**');
-      expect(report.routing?.decision).toBe('human');
+      expect('tier' in report).toBe(false);
+      expect('routing' in report).toBe(false);
     });
   },
 );

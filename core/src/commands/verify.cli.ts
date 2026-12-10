@@ -1,6 +1,6 @@
 // CLI wiring for `crucible verify` — binds the deterministic core (`verify`) to
 // the real, non-deterministic edges (the adapter client's dry-run resolver and
-// oracle runner, plus the git diff-facts edge) and prints the report. The core
+// oracle runner, and the bugfix base resolver) and prints the report. The core
 // stays testable and reproducible (invariant 12); this file is the thin shim that
 // supplies live dependencies at invocation time and maps the verdict to the exit
 // code.

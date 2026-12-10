@@ -374,6 +374,11 @@ describe('P4R-14C walkthrough UX, from a repository with no origin/HEAD', () => 
         `openspec/changes/${CHANGE}/tasks.md`,
         '# Tasks\n\n## 1. Greeting\n\n- [ ] 1.1 Interpolate the name.\n',
       );
+      const stateBytes = (): string =>
+        existsSync(join(repo, `openspec/changes/${CHANGE}/state.yaml`))
+          ? read(repo, `openspec/changes/${CHANGE}/state.yaml`)
+          : '(absent)';
+      const stateBeforeVerify = stateBytes();
       const red = crucible(repo, '--json', 'verify', CHANGE);
       expect(red.status, red.stderr + red.stdout).toBe(1);
       expect(JSON.parse(red.stdout)).toMatchObject({ verdict: 'fail' });
@@ -397,7 +402,8 @@ describe('P4R-14C walkthrough UX, from a repository with no origin/HEAD', () => 
       const text = ok(crucible(repo, 'verify', CHANGE), 'verify text');
       expect(text.stdout).not.toMatch(/tier:|routing:|LOCAL_VERIFY_NOT_RUN/);
       expect(text.stderr).not.toContain('LOCAL_VERIFY_NOT_RUN');
-      expect(existsSync(join(repo, `openspec/changes/${CHANGE}/state.yaml`))).toBe(false);
+      // verify never writes the derived cache (approve's own event log is not touched).
+      expect(stateBytes()).toBe(stateBeforeVerify);
 
       // ── archive without origin/HEAD (U8), then status (U13).
       ok(crucible(repo, 'archive', CHANGE), 'archive');
