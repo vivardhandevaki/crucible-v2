@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { buildProgram, P1_VERBS } from './program.js';
 import { type RunnerIO, runProgram } from './runner.js';
@@ -77,6 +79,19 @@ describe('buildProgram', () => {
     // exit 2 — never a silent success or exit 4.
     const code = await runProgram(buildProgram(), ['override', 'some-change'], cap.io);
     expect(code).toBe(2);
+  });
+
+  it('override is parked: exit 2 OVERRIDE_PARKED, nothing written (P4R-14D)', async () => {
+    const cap = captureIO();
+    const code = await runProgram(
+      buildProgram(),
+      ['override', 'some-change', '2am prod fix'],
+      cap.io,
+    );
+    expect(code).toBe(2);
+    expect(cap.err()).toContain('OVERRIDE_PARKED');
+    expect(cap.out()).not.toContain('Override recorded');
+    expect(existsSync(join(process.cwd(), 'openspec', 'changes', 'some-change'))).toBe(false);
   });
 
   it('registers the P2 `escalate` verb so it appears in help', async () => {
