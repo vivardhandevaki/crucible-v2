@@ -87,18 +87,19 @@ not edit anything under `.crucible/`, `crucible.yaml`, or `openspec/schemas/`.
 
 **Record**
 
-| Check | Attempt 1 (2026-12-10, Claude Code) | Exit record (Codex) |
+| Check | Attempt 1 (2026-12-10, Claude Code) | Attempt 2 / exit record (2026-12-10, Codex) |
 | --- | --- | --- |
-| Started with `crucible init`; no undocumented command used | Pass with caveat: `verify` needed `--diff-base main` / `git remote set-head origin --auto`, both from CLI hints (U8) | pending |
-| Generated Codex skills drove propose/implement/verify/archive | **Fail for Codex**: Codex could not discover the skills (U7); Claude Code commands drove the flow instead | pending |
-| Approval performed only in a separate terminal | Pass: `approve --approved-by` in the operator's terminal; the agent never attempted approval; full bundle and test code reviewed (U15) | pending |
-| No Crucible-byte edits | Pass: no edits to `.crucible/`, `crucible.yaml`, or schemas; sealed oracle bytes in PR commit `bb84da0` match the approval hash (`82771bd9…`) | pending |
-| One branch, one archived change, one PR, verify green | Partial: one branch, complete archive, one PR (greeting-app #1), local verify green; the PR's advisory check failed before verifying (U14); the oracle was never seen red before implementation (U10, U16) | pending |
-| Felt like OpenSpec plus one explicit approval gate | Mostly: the gate was clear, but status/verify noise from parked machinery (U9, U13, U17) confused the flow | pending |
-| Operator, date, Codex version, notes | vivardhandevaki · 2026-12-10 · Codex CLI 0.175.0 (skills not discovered) · Claude Code used for the run | pending |
+| Started with `crucible init`; no undocumented command used | Pass with caveat: `verify` needed `--diff-base main` / `git remote set-head origin --auto`, both from CLI hints (U8) | Pass: `init` from the packaged release, then `git remote set-head origin --auto` per the walkthrough; no `--diff-base` needed (greeting-app-3, `main` at `749814c`) |
+| Generated Codex skills drove propose/implement/verify/archive | **Fail for Codex**: Codex could not discover the skills (U7); Claude Code commands drove the flow instead | Pass: Codex CLI 0.175.0 listed `crucible-propose` (operator-reported); skills are generated at `.agents/skills/` (P4R-14A) |
+| Approval performed only in a separate terminal | Pass: `approve --approved-by` in the operator's terminal; the agent never attempted approval; full bundle and test code reviewed (U15) | `approval.yaml` records `approved_by: vivardhandevaki`; terminal separation is operator-attested, not verifiable from the repo — **operator to confirm** |
+| No Crucible-byte edits | Pass: no edits to `.crucible/`, `crucible.yaml`, or schemas; sealed oracle bytes in PR commit `bb84da0` match the approval hash (`82771bd9…`) | Pass (verified from git): no change under `.crucible/`, `crucible.yaml`, schemas, `.agents/`, `.claude/` between "Adopt Crucible" (`cc89638`) and the PR commit (`645164a`); the sealed oracle verified in CI |
+| One branch, one archived change, one PR, verify green | Partial: one branch, complete archive, one PR (greeting-app #1), local verify green; the PR's advisory check failed before verifying (U14); the oracle was never seen red before implementation (U10, U16) | Pass: one branch, one archived change (`2026-12-10-greet-world`), one commit, one PR (greeting-app-3 #1); local verify green; verify seen red before the code change (operator-reported); Crucible Advisory check green, `ci verify` verdict `pass` (run 48467618843) |
+| Felt like OpenSpec plus one explicit approval gate | Mostly: the gate was clear, but status/verify noise from parked machinery (U9, U13, U17) confused the flow | **Operator to record** |
+| Operator, date, Codex version, notes | vivardhandevaki · 2026-12-10 · Codex CLI 0.175.0 (skills not discovered) · Claude Code used for the run | vivardhandevaki · 2026-12-10 · Codex CLI 0.175.0 · Codex drove the run |
 
-Attempt 1 is **not green**. Re-run with Codex in a fresh project after P4R-14A
-and P4R-14B land (P4R-14C is recommended first but does not block).
+Attempt 1 was **not green**. Attempt 2 (Codex, fresh project, after P4R-14A and
+P4R-14B) is green on every machine-checkable item; two rows need the operator's
+own confirmation (separate-terminal approval, overall feel) before §4 can close.
 
 ## 4. Exit decision
 
