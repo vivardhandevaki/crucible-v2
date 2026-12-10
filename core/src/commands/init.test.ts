@@ -295,7 +295,7 @@ describe('init — JVM harness assets (P3-07)', () => {
 
 describe('P4R-14A — Codex-discoverable skills', () => {
   /** Codex's skill validation: frontmatter with `name` (= directory) and a non-empty `description`. */
-  function parseSkill(text: string): { name?: string; description?: string; body: string } {
+  function parseSkill(text: string): { name: string | undefined; description: string | undefined; body: string } {
     const m = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(text);
     if (!m) throw new Error('missing frontmatter');
     const out: Record<string, string> = {};
