@@ -100,7 +100,7 @@ jobs:
           repository: ${{ steps.identities.outputs.base_repository }}
           ref: ${{ steps.identities.outputs.base_sha }}
           path: base
-          fetch-depth: 1
+          fetch-depth: 0
           persist-credentials: false
       - name: Use pinned Node runtime
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
@@ -134,7 +134,7 @@ jobs:
           repository: ${{ needs.policy.outputs.base_repository }}
           ref: ${{ needs.policy.outputs.base_sha }}
           path: base
-          fetch-depth: 1
+          fetch-depth: 0
           persist-credentials: false
       - name: Checkout exact candidate H
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
@@ -142,7 +142,7 @@ jobs:
           repository: ${{ needs.policy.outputs.candidate_repository }}
           ref: ${{ needs.policy.outputs.candidate_sha }}
           path: candidate
-          fetch-depth: 1
+          fetch-depth: 0
           persist-credentials: false
       - name: Checkout current target tip
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803

@@ -136,19 +136,32 @@ export async function runWorkflowJob(options: WorkflowRunOptions): Promise<Workf
         const target = /^[0-9a-f]{40}$/.test(ref)
           ? ref
           : ref.replace(/^refs\/heads\//, 'refs/remotes/origin/');
-        const clone = await exec(
-          'git',
-          ['clone', '-q', '--no-checkout', source, dest],
-          options.workspace,
-          options.env,
-        );
-        run =
-          clone.status === 0
-            ? {
-                name,
-                ...(await exec('git', ['checkout', '-q', '--detach', target], dest, options.env)),
-              }
-            : { name, ...clone };
+        // As actions/checkout does: fetch just `ref` at `fetch-depth` (default 1; 0 = full
+        // history of every branch), never a free local clone that would hide a shallow-history
+        // dependency (the DIFF_UNCOMPUTABLE failure on real GitHub).
+        const depth = Number(withArgs['fetch-depth'] ?? '1');
+        const url = `file://${source}`;
+        const fetchArgs =
+          depth === 0
+            ? ['fetch', '-q', '--no-tags', 'origin', '+refs/heads/*:refs/remotes/origin/*', ref]
+            : ['fetch', '-q', '--no-tags', `--depth=${depth}`, 'origin', ref];
+        const checkoutTarget =
+          depth !== 0
+            ? 'FETCH_HEAD'
+            : /^[0-9a-f]{40}$/.test(ref)
+              ? ref
+              : ref.replace(/^refs\/heads\//, 'refs/remotes/origin/');
+        let run0: StepRun = { name, status: 0, stdout: '', stderr: '' };
+        for (const args of [
+          ['init', '-q', dest],
+          ['-C', dest, 'remote', 'add', 'origin', url],
+          ['-C', dest, ...fetchArgs],
+          ['-C', dest, 'checkout', '-q', '--detach', checkoutTarget],
+        ]) {
+          run0 = { name, ...(await exec('git', args, options.workspace, options.env)) };
+          if (run0.status !== 0) break;
+        }
+        run = run0;
       } else {
         throw new Error(`unsupported action ${step.uses}`);
       }

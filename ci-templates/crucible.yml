@@ -84,7 +84,7 @@ jobs:
           repository: ${{ steps.identities.outputs.base_repository }}
           ref: ${{ steps.identities.outputs.base_sha }}
           path: base
-          fetch-depth: 1
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Checkout exact candidate H
@@ -93,7 +93,7 @@ jobs:
           repository: ${{ steps.identities.outputs.candidate_repository }}
           ref: ${{ steps.identities.outputs.candidate_sha }}
           path: candidate
-          fetch-depth: 1
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Checkout current target tip
