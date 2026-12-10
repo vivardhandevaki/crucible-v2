@@ -32,4 +32,23 @@ describe('P4R-02 generated active-session workflow', () => {
       expect(workflow.codex[name].endsWith(workflow.claude[name])).toBe(true);
     }
   });
+
+  it('the implement skill runs verify red before editing code (U10, design §6)', () => {
+    const workflow = renderWorkflow();
+    for (const body of [
+      workflow.codex['crucible-implement'],
+      workflow.claude['crucible-implement'],
+    ]) {
+      const tasks = body.indexOf('author `tasks.md`');
+      const red = body.indexOf(
+        '`.crucible/bin/crucible verify <change>` once BEFORE editing any code',
+      );
+      const green = body.indexOf('already passes');
+      const code = body.indexOf('then implement');
+      expect(tasks).toBeGreaterThan(-1);
+      expect(red).toBeGreaterThan(tasks);
+      expect(green).toBeGreaterThan(red);
+      expect(code).toBeGreaterThan(green);
+    }
+  });
 });

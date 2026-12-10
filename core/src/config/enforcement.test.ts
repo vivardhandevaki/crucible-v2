@@ -45,15 +45,27 @@ audit:
 describe('parseEnforcementConfig — valid', () => {
   it('parses the reference shape into a typed config', () => {
     const cfg = parseEnforcementConfig(VALID, 'inline');
-    expect(cfg.risk.critical).toContain('crucible.yaml');
-    expect(cfg.risk.exempt).toEqual(['.crucible/settings.yaml']);
-    expect(cfg.tiers.trivial?.diff_cap).toBe(150);
-    expect(cfg.tiers.critical?.mutation).toBe('blocking');
+    expect(cfg.risk?.critical).toContain('crucible.yaml');
+    expect(cfg.risk?.exempt).toEqual(['.crucible/settings.yaml']);
+    expect(cfg.tiers?.trivial?.diff_cap).toBe(150);
+    expect(cfg.tiers?.critical?.mutation).toBe('blocking');
     expect(cfg.adapters.stub?.runners).toEqual(['stub']);
     expect(cfg.suites.unit).toBe('npm test');
-    expect(cfg.trajectory.require_local_verify).toBe(true);
-    expect(cfg.trajectory.iteration_budget).toBe(12);
-    expect(cfg.audit.sample_rate).toBe(0.1);
+    expect(cfg.trajectory?.require_local_verify).toBe(true);
+    expect(cfg.trajectory?.iteration_budget).toBe(12);
+    expect(cfg.audit?.sample_rate).toBe(0.1);
+  });
+
+  it('accepts only the keys the reset enforces: adapters and suites (P4R-14C, design §12)', () => {
+    const cfg = parseEnforcementConfig(
+      'adapters:\n  stub: { runners: [stub], paths: ["**/*.ts"] }\nsuites:\n  unit: "npm test"\n',
+      'inline',
+    );
+    expect(cfg.risk).toBeUndefined();
+    expect(cfg.tiers).toBeUndefined();
+    expect(cfg.trajectory).toBeUndefined();
+    expect(cfg.audit).toBeUndefined();
+    expect(cfg.suites.unit).toBe('npm test');
   });
 
   it('defaults optional sections rather than leaving them undefined', () => {
@@ -66,14 +78,14 @@ audit: { sample_rate: 0 }
 `,
       'inline',
     );
-    expect(cfg.risk.exempt).toEqual([]);
+    expect(cfg.risk?.exempt).toEqual([]);
     expect(cfg.adapters).toEqual({});
     expect(cfg.suites).toEqual({});
   });
 
   it('loads the committed fixture crucible.yaml', () => {
     const cfg = loadEnforcementConfig(CONFIG_ROOT);
-    expect(cfg.tiers.critical?.mutation).toBe('blocking');
+    expect(cfg.tiers?.critical?.mutation).toBe('blocking');
     expect(cfg.adapters.stub?.paths).toEqual(['**/*.ts']);
     // The fixture and the raw file agree — proves loadEnforcementConfig reads
     // the file this test thinks it does.
@@ -127,8 +139,13 @@ audit: { sample_rate: 0 }
     expect(exitOf(() => parseEnforcementConfig(bad, 'inline'))).toBe(3);
   });
 
-  it('rejects a missing required section', () => {
-    expect(exitOf(() => parseEnforcementConfig('risk: { critical: [] }', 'inline'))).toBe(3);
+  it('still rejects a misspelled key inside a legacy block, and a legacy block missing its required field', () => {
+    expect(
+      exitOf(() =>
+        parseEnforcementConfig('tiers: { trivial: { diff_cpa: 10 } }\nsuites: {}\n', 'inline'),
+      ),
+    ).toBe(3);
+    expect(exitOf(() => parseEnforcementConfig('trajectory: {}\nsuites: {}\n', 'inline'))).toBe(3);
   });
 
   it('rejects malformed YAML', () => {

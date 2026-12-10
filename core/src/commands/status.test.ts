@@ -1,11 +1,19 @@
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { TOY_REPO_ROOT } from '@crucible/fixtures';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CrucibleError, isCrucibleError } from '../util/errors.js';
 import { sealBundle, serializeApproval } from '../artifacts/approval.js';
-import { status, type StatusDeps, type StatusOptions } from './status.js';
+import { renderStatus, status, type StatusDeps, type StatusOptions } from './status.js';
 
 // `status` is the on-demand dashboard (charter §State & Audit; design §9). It
 // DERIVES the phase from the artifacts on disk — never from state.yaml's recorded
@@ -102,12 +110,19 @@ describe('status — derives phase + next command at each fixture stage (design 
     expect(report.next).toBe(`.crucible/bin/crucible implement ${CHANGE}`);
   });
 
-  it('implemented: valid seal + tasks.md → verify is next', () => {
+  it('implemented: valid seal + tasks.md → archive is next (P4R-14C, design §3)', () => {
     sealApproval();
     writeTasks();
     const report = status(options(), deps());
     expect(report.phase).toBe('implemented');
-    expect(report.next).toBe(`.crucible/bin/crucible verify ${CHANGE}`);
+    expect(report.next).toBe(`.crucible/bin/crucible archive ${CHANGE}`);
+    expect(renderStatus(report)).toContain('refuses a red change');
+  });
+
+  it('implemented: an empty tasks.md is still approved (not implemented)', () => {
+    sealApproval();
+    writeFileSync(join(scratch, TASKS_REL), '', 'utf8');
+    expect(status(options(), deps()).phase).toBe('approved');
   });
 
   it('approval-void: a sealed file changed since approval → amend, mismatch named', () => {
@@ -119,6 +134,61 @@ describe('status — derives phase + next command at each fixture stage (design 
     expect(report.phase).toBe('approval-void');
     expect(report.next).toBe(`.crucible/bin/crucible amend ${CHANGE}`);
     expect(report.voidMismatches).toContain(PROPOSAL_REL);
+  });
+});
+
+describe('status — archived changes (P4R-14C, U13; design §3, §8)', () => {
+  const ARCHIVE_ROOT = join('openspec', 'changes', 'archive');
+
+  function archiveAs(name: string): string {
+    const dest = join(scratch, ARCHIVE_ROOT, name);
+    mkdirSync(dest, { recursive: true });
+    cpSync(join(scratch, CHANGE_REL), dest, { recursive: true });
+    return join(ARCHIVE_ROOT, name);
+  }
+
+  function removeActive(): void {
+    rmSync(join(scratch, CHANGE_REL), { recursive: true, force: true });
+  }
+
+  it('reports archived, names the archive directory, and suggests nothing further', () => {
+    const rel = archiveAs(`2026-12-09-${CHANGE}`);
+    removeActive();
+    const report = status(options(), deps());
+    expect(report.phase).toBe('archived');
+    expect(report.archive).toBe(rel);
+    expect(report.next).toBeNull();
+    const text = renderStatus(report);
+    expect(text).toContain(rel);
+    expect(text).not.toContain('propose');
+  });
+
+  it('does not match a different change whose name merely ends with this one', () => {
+    archiveAs(`2026-12-09-big-${CHANGE}`);
+    removeActive();
+    const report = status(options(), deps());
+    expect(report.phase).toBe('absent');
+    expect(report.next).toContain('crucible propose');
+  });
+
+  it('with several dated archives, reports the lexically last', () => {
+    archiveAs(`2026-12-09-${CHANGE}`);
+    const later = archiveAs(`2026-12-11-${CHANGE}`);
+    removeActive();
+    expect(status(options(), deps()).archive).toBe(later);
+  });
+
+  it('an active directory wins over an archived one of the same name', () => {
+    archiveAs(`2026-12-09-${CHANGE}`);
+    const report = status(options(), deps());
+    expect(report.phase).toBe('proposed');
+    expect(report.archive).toBeUndefined();
+  });
+
+  it('is reproducible: the same files give a deep-equal report (invariant 12)', () => {
+    archiveAs(`2026-12-09-${CHANGE}`);
+    removeActive();
+    expect(status(options(), deps())).toEqual(status(options(), deps()));
   });
 });
 

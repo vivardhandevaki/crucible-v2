@@ -581,6 +581,20 @@ describe('approve — Stage 1/2 render (design §8)', () => {
   });
 });
 
+describe('approve — the reset review surface shows no tier (P4R-14C, design §5, §12)', () => {
+  it('without enforcement config the overview header names change and type only', async () => {
+    const { pager, shown } = recordingPager();
+    const result = await approve(
+      { root: scratch, change: CHANGE, yes: false, width: 120 },
+      deps({ pager }),
+    );
+    expect(result.approved).toBe(true);
+    expect(shown.join('\n')).not.toMatch(/tier/i);
+    expect(result.render).not.toMatch(/tier/i);
+    expect(result.render).toContain(`APPROVE ${CHANGE} · type: feature`);
+  });
+});
+
 describe('approve — --yes fast path is non-critical only (design §8)', () => {
   it('standard tier --yes seals with no acks and no walk', async () => {
     let walked = false;

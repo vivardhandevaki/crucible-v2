@@ -61,11 +61,11 @@ describe('init — fresh repo → complete working setup', () => {
     const cy = read('crucible.yaml');
     expect(cy).toContain('stub: { runners: ["stub"], paths: ["**/*.ts"] }');
     expect(cy).toContain('unit: "npm test"');
-    expect(cy).toContain('require_local_verify: true');
-    expect(cy).toContain('"crucible.yaml"'); // the self-governing risk glob
-    for (const glob of ['AGENTS.md', 'CLAUDE.md', '.agents/**', '.codex/**', '.claude/**']) {
-      expect(cy).toContain(`"${glob}"`);
+    // P4R-14C (design §12): no parked tier/risk/trajectory/audit keys are written.
+    for (const key of ['risk', 'tiers', 'trajectory', 'audit']) {
+      expect(cy).not.toMatch(new RegExp(`^${key}:`, 'm'));
     }
+    expect(cy).not.toContain('require_local_verify');
     expect(read(join('.crucible', 'settings.yaml'))).toContain('provider: codex');
 
     // Convenience + rubric + role prompts (the .crucible TCB).
@@ -145,7 +145,7 @@ describe('init — idempotent re-run (diff-and-confirm, no silent overwrite)', (
     );
 
     expect(kindOf(report, 'crucible.yaml')).toBe('updated');
-    expect(read('crucible.yaml')).toContain('require_local_verify: true');
+    expect(read('crucible.yaml')).toContain('unit: "npm test"');
   });
 });
 

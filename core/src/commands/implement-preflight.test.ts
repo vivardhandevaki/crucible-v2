@@ -65,16 +65,29 @@ describe('P4R-05 implement preflight', () => {
     expect(error.message).toContain(join('tests', 'greeting.test.ts'));
   });
 
-  it('directs the active session to author post-approval tasks.md before code', () => {
+  it('directs the active session to author tasks.md, then run verify red BEFORE any code (U10)', () => {
     seal();
-
-    expect(preflightImplementation({ root, change: CHANGE })).toEqual({
-      action: 'implement',
-      change: CHANGE,
-      phase: 'approved',
-      instruction:
-        `Approval is current. First author ${join(CHANGE_REL, 'tasks.md')}; then implement code and ordinary tests. ` +
-        `Do not edit sealed artifacts or bound oracle tests. Run \`.crucible/bin/crucible verify ${CHANGE}\` after each change.`,
+    const result = preflightImplementation({ root, change: CHANGE });
+    expect(result).toMatchObject({ action: 'implement', change: CHANGE, phase: 'approved' });
+    const text = result.instruction;
+    const order = [
+      `author ${join(CHANGE_REL, 'tasks.md')}`,
+      `\`.crucible/bin/crucible verify ${CHANGE}\` once BEFORE changing any code and report`,
+      'If a current-change oracle already passes, stop and report it to the human',
+      'then implement code and ordinary tests',
+      'Do not edit sealed artifacts or bound oracle tests',
+    ].map((fragment) => {
+      expect(text, fragment).toContain(fragment);
+      return text.indexOf(fragment);
     });
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+  });
+
+  it('omits red-first for a change with no current-change oracle (refactor)', () => {
+    writeFileSync(join(root, CHANGE_REL, 'oracles.md'), '# Oracles\n');
+    seal();
+    const text = preflightImplementation({ root, change: CHANGE }).instruction;
+    expect(text).toContain(join(CHANGE_REL, 'tasks.md'));
+    expect(text).not.toContain('BEFORE changing any code');
   });
 });

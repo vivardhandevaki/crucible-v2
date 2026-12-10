@@ -1,5 +1,6 @@
 import {
   cpSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -16,9 +17,9 @@ import type { ResolveFn, TargetResolution } from '../lint/traceability.js';
 import type { Oracle } from '../artifacts/oracles.js';
 import type { OracleResult } from '../adapters/types.js';
 import { sealBundle, serializeApproval } from '../artifacts/approval.js';
-import { verifyReportSchema } from '../verifyx/report.js';
+import { renderReport, verifyReportSchema } from '../verifyx/report.js';
 import { loadEnforcementConfig, type EnforcementConfig } from '../config/enforcement.js';
-import { verify, type DiffFacts, type VerifyDeps } from './verify.js';
+import { verify, type VerifyDeps } from './verify.js';
 
 // TCB: verify is the machine that decides green/red. It parses the bundle, runs
 // the three checks (traceability lint → oracle run → approval-hash), and
@@ -317,130 +318,39 @@ describe('verify — red source: hash void', () => {
   });
 });
 
-describe('verify — tier, routing & diff caps (config + diff-facts path)', () => {
-  // The toy repo's crucible.yaml: risk.critical includes `src/**/auth/**`,
-  // `.crucible/**`, `crucible.yaml`; tiers trivial 150 / standard 400 / critical
-  // 400. Loaded from the scratch copy so the test rides the real config shape.
-  function toyConfig(): EnforcementConfig {
-    return loadEnforcementConfig(scratch);
-  }
-
-  /** A diff-facts edge returning fixed touched paths + line count (no git). */
-  function facts(touchedPaths: string[], diffLines: number): () => DiffFacts {
-    return () => ({ touchedPaths, diffLines });
-  }
-
-  it('a risk-glob match dominates → critical → routing human', async () => {
-    const report = await verify(
-      { root: scratch, change: CHANGE, config: toyConfig() },
-      deps({ diffFacts: facts(['src/app/auth/login.ts'], 20) }),
-    );
-    expect(report.tier?.tier).toBe('critical');
-    expect(report.routing?.decision).toBe('human');
-    // The tier facts record the matched glob for the audit trail.
-    expect(report.tier?.facts.risk_matches[0]?.glob).toBe('src/**/auth/**');
-    // No cap breach (20 < 400) and oracles/lint green → verdict pass.
-    expect(report.verdict).toBe('pass');
-    expect(report.checks.find((c) => c.name === 'diff-cap')?.status).toBe('pass');
-  });
-
-  it('a spec delta with no risk match → standard → routing auto', async () => {
-    const report = await verify(
-      { root: scratch, change: CHANGE, config: toyConfig() },
-      deps({ diffFacts: facts(['src/greeting.ts'], 30) }),
-    );
-    expect(report.tier?.tier).toBe('standard');
-    expect(report.routing?.decision).toBe('auto');
-    expect(report.verdict).toBe('pass');
-  });
-
-  it('a diff over the tier cap → diff-cap red → verdict fail naming tier + cap', async () => {
-    const report = await verify(
-      { root: scratch, change: CHANGE, config: toyConfig() },
-      deps({ diffFacts: facts(['src/greeting.ts'], 500) }),
-    );
-    expect(report.verdict).toBe('fail');
-    const cap = report.checks.find((c) => c.name === 'diff-cap');
-    expect(cap?.status).toBe('fail');
-    // The finding names the tier and its cap (acceptance).
-    expect(cap?.findings[0]?.message).toContain('standard');
-    expect(cap?.findings[0]?.message).toContain('400');
-    // Lint + oracles are unaffected — the cap is the only red source.
-    expect(report.checks.find((c) => c.name === 'traceability')?.status).toBe('pass');
-  });
-
-  it('without config + diff-facts, verify runs the P1 checks only (no tier/routing)', async () => {
-    const report = await verify({ root: scratch, change: CHANGE }, deps());
-    expect(report.tier).toBeUndefined();
-    expect(report.routing).toBeUndefined();
-    expect(report.checks.some((c) => c.name === 'diff-cap')).toBe(false);
-  });
-});
-
-describe('verify — trajectory stamp (P2-11, design phase-2.md §6)', () => {
-  // The toy config sets trajectory.require_local_verify: true.
-  function toyConfig(requireLocalVerify = true): EnforcementConfig {
+describe('verify — no parked tier/routing/diff-cap/trajectory machinery (P4R-14C, design §12)', () => {
+  // The toy repo's legacy crucible.yaml still carries risk/tiers/trajectory
+  // (require_local_verify: true). It must load, and nothing may read it.
+  function legacyConfig(): EnforcementConfig {
     const config = loadEnforcementConfig(scratch);
-    return {
-      ...config,
-      trajectory: { ...config.trajectory, require_local_verify: requireLocalVerify },
-    };
+    expect(config.tiers).toBeDefined();
+    expect(config.trajectory?.require_local_verify).toBe(true);
+    return config;
   }
 
-  function facts(touchedPaths: string[], diffLines: number): () => DiffFacts {
-    return () => ({ touchedPaths, diffLines });
-  }
-
-  /** Write a state.yaml carrying the given event summaries (audit trail). */
-  function writeState(summaries: string[]): void {
-    const events = summaries.map((summary, i) => ({
-      at: `2026-07-29T00:00:0${i}Z`,
-      cmd: 'implement',
-      summary,
-    }));
-    writeFileSync(
-      join(scratch, CHANGE_REL, 'state.yaml'),
-      `change: ${CHANGE}\nevents:\n${events
-        .map((e) => `  - at: "${e.at}"\n    cmd: ${e.cmd}\n    summary: "${e.summary}"`)
-        .join('\n')}\nsnapshot:\n  phase: implemented\n`,
-      'utf8',
-    );
-  }
-
-  it('require_local_verify + no local verify recorded → stamp false + advise finding, verdict still pass', async () => {
+  it('a green verify with a legacy config reports no tier, routing, diff-cap, or trajectory', async () => {
+    // Even a caller that still supplies a git diff edge must not make verify size the diff.
+    const staleDiffEdge = {
+      diffFacts: () => ({ touchedPaths: ['src/app/auth/login.ts'], diffLines: 500 }),
+    } as Partial<VerifyDeps>;
     const report = await verify(
-      { root: scratch, change: CHANGE, config: toyConfig() },
-      deps({ diffFacts: facts(['src/greeting.ts'], 30) }),
+      { root: scratch, change: CHANGE, config: legacyConfig() },
+      deps(staleDiffEdge),
     );
-    expect(report.trajectory?.local_verify_ran).toBe(false);
-    expect(report.trajectory?.advisories.map((a) => a.code)).toContain('LOCAL_VERIFY_NOT_RUN');
-    // Advise-level: a parked trajectory check NEVER blocks the merge (invariant 11).
     expect(report.verdict).toBe('pass');
-    expect(report.checks.some((c) => c.name === 'traceability' && c.status === 'pass')).toBe(true);
+    for (const key of ['tier', 'routing', 'trajectory'] as const) {
+      expect(key in report, key).toBe(false);
+    }
+    expect(report.checks.some((c) => c.name === 'diff-cap')).toBe(false);
+    expect(JSON.stringify(report)).not.toContain('LOCAL_VERIFY_NOT_RUN');
+    expect(renderReport(report)).not.toMatch(/tier:|routing:/);
   });
 
-  it('require_local_verify + a recorded local verify event → stamp true, no advisories', async () => {
-    writeState(['tasks.md generated', 'local verify pass']);
-    const report = await verify(
-      { root: scratch, change: CHANGE, config: toyConfig() },
-      deps({ diffFacts: facts(['src/greeting.ts'], 30) }),
-    );
-    expect(report.trajectory?.local_verify_ran).toBe(true);
-    expect(report.trajectory?.advisories).toEqual([]);
-    expect(report.verdict).toBe('pass');
-  });
-
-  it('require_local_verify false → no trajectory section (project opted out)', async () => {
-    const report = await verify(
-      { root: scratch, change: CHANGE, config: toyConfig(false) },
-      deps({ diffFacts: facts(['src/greeting.ts'], 30) }),
-    );
-    expect(report.trajectory).toBeUndefined();
-  });
-
-  it('without enforcement config (inner-loop verify) → no trajectory section', async () => {
-    const report = await verify({ root: scratch, change: CHANGE }, deps());
-    expect(report.trajectory).toBeUndefined();
+  it('verify writes no state.yaml', async () => {
+    const statePath = join(scratch, CHANGE_REL, 'state.yaml');
+    rmSync(statePath, { force: true });
+    await verify({ root: scratch, change: CHANGE, config: legacyConfig() }, deps());
+    expect(existsSync(statePath)).toBe(false);
   });
 });
 
