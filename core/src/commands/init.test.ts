@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CI_TEMPLATE_PATH, JAVA_JUNIT_CI_TEMPLATE_PATH } from '@crucible/ci-templates';
@@ -94,7 +94,8 @@ describe('init — fresh repo → complete working setup', () => {
 
     // Both provider surfaces are generated from the one neutral workflow.
     for (const name of WORKFLOW_NAMES) {
-      expect(read(join('.codex', 'skills', name, 'SKILL.md'))).toContain('.crucible/bin/crucible');
+      expect(read(join('.agents', 'skills', name, 'SKILL.md'))).toContain('.crucible/bin/crucible');
+      expect(existsSync(join(scratch, '.codex', 'skills', name))).toBe(false);
       expect(read(join('.claude', 'commands', `${name}.md`))).toContain('.crucible/bin/crucible');
     }
 
@@ -289,5 +290,61 @@ describe('init — JVM harness assets (P3-07)', () => {
     expect(prompt).toContain('ParameterizedTest');
     expect(prompt).toContain('one assertion theme');
     expect(prompt).toContain('runner: junit');
+  });
+});
+
+describe('P4R-14A — Codex-discoverable skills', () => {
+  /** Codex's skill validation: frontmatter with `name` (= directory) and a non-empty `description`. */
+  function parseSkill(text: string): {
+    name: string | undefined;
+    description: string | undefined;
+    body: string;
+  } {
+    const m = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(text);
+    if (!m) throw new Error('missing frontmatter');
+    const out: Record<string, string> = {};
+    for (const line of m[1]!.split('\n')) {
+      const kv = /^([a-z-]+): (.*)$/.exec(line);
+      if (!kv) throw new Error(`unparseable frontmatter line: ${line}`);
+      out[kv[1]!] = kv[2]!;
+    }
+    return { name: out.name, description: out.description, body: m[2]! };
+  }
+
+  it('writes every skill at .agents/skills/<name>/SKILL.md with valid frontmatter', async () => {
+    await init({ root: scratch, answers: ANSWERS }, { confirmOverwrite: confirmNever });
+    for (const name of WORKFLOW_NAMES) {
+      const skill = parseSkill(read(join('.agents', 'skills', name, 'SKILL.md')));
+      expect(skill.name).toBe(name);
+      expect((skill.description ?? '').trim().length).toBeGreaterThan(0);
+      expect(skill.body).toContain('.crucible/bin/crucible');
+    }
+  });
+
+  it('migrates the legacy .codex/skills layout and preserves unrelated user skills', async () => {
+    for (const name of WORKFLOW_NAMES) {
+      mkdirSync(join(scratch, '.codex', 'skills', name), { recursive: true });
+      writeFileSync(join(scratch, '.codex', 'skills', name, 'SKILL.md'), '# old\n');
+    }
+    mkdirSync(join(scratch, '.codex', 'skills', 'my-own'), { recursive: true });
+    writeFileSync(join(scratch, '.codex', 'skills', 'my-own', 'SKILL.md'), 'mine\n');
+    mkdirSync(join(scratch, '.agents', 'skills', 'other'), { recursive: true });
+    writeFileSync(join(scratch, '.agents', 'skills', 'other', 'SKILL.md'), 'other\n');
+
+    await init({ root: scratch, answers: ANSWERS }, { confirmOverwrite: async () => true });
+
+    for (const name of WORKFLOW_NAMES) {
+      expect(existsSync(join(scratch, '.codex', 'skills', name))).toBe(false);
+      expect(existsSync(join(scratch, '.agents', 'skills', name, 'SKILL.md'))).toBe(true);
+    }
+    expect(read(join('.codex', 'skills', 'my-own', 'SKILL.md'))).toBe('mine\n');
+    expect(read(join('.agents', 'skills', 'other', 'SKILL.md'))).toBe('other\n');
+  });
+
+  it('removes the emptied legacy .codex/skills tree when nothing else lives there', async () => {
+    mkdirSync(join(scratch, '.codex', 'skills', 'crucible-propose'), { recursive: true });
+    writeFileSync(join(scratch, '.codex', 'skills', 'crucible-propose', 'SKILL.md'), '# old\n');
+    await init({ root: scratch, answers: ANSWERS }, { confirmOverwrite: confirmNever });
+    expect(existsSync(join(scratch, '.codex'))).toBe(false);
   });
 });

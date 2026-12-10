@@ -22,11 +22,33 @@ export interface RenderedWorkflow {
 
 const CLI = '.crucible/bin/crucible';
 
+/**
+ * Codex skill discovery requires `name` (equal to the directory) and a
+ * non-empty single-line `description` in SKILL.md frontmatter (P4R-14A).
+ */
+const DESCRIPTIONS: Record<WorkflowName, string> = {
+  'crucible-propose': 'Start a Crucible change by running the project-local CLI propose workflow.',
+  'crucible-implement':
+    'Implement an approved Crucible change by running the CLI implement workflow.',
+  'crucible-verify': 'Verify a Crucible change by running the CLI verify workflow.',
+  'crucible-amend': 'Amend an approved Crucible change by running the CLI amend workflow.',
+  'crucible-archive': 'Archive a verified Crucible change by running the CLI archive workflow.',
+  'crucible-submit':
+    'Check a Crucible change is ready to submit by running the CLI status workflow.',
+  'crucible-status':
+    'Report the artifact-derived state of a Crucible change via the CLI status workflow.',
+};
+
 /** Render the same workflow intent into each supported provider surface. */
 export function renderWorkflow(): RenderedWorkflow {
   const entries = WORKFLOW_NAMES.map((name) => [name, renderOne(name)] as const);
   return {
-    codex: Object.fromEntries(entries) as Record<WorkflowName, string>,
+    codex: Object.fromEntries(
+      entries.map(([name, body]) => [
+        name,
+        `---\nname: ${name}\ndescription: ${DESCRIPTIONS[name]}\n---\n${body}`,
+      ]),
+    ) as Record<WorkflowName, string>,
     claude: Object.fromEntries(entries) as Record<WorkflowName, string>,
   };
 }

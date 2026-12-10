@@ -545,7 +545,7 @@ describe('P4R-14 disposable Spring Boot/JUnit consumer lifecycle (release blocke
       expect(read(repo, 'crucible.yaml')).toContain(UNIT_COMMAND);
       expect(existsSync(join(repo, 'package.json'))).toBe(false);
       for (const skill of ['propose', 'implement', 'archive']) {
-        expect(read(repo, `.codex/skills/crucible-${skill}/SKILL.md`)).toContain(CLI);
+        expect(read(repo, `.agents/skills/crucible-${skill}/SKILL.md`)).toContain(CLI);
       }
 
       // The project defines its own pre-approval schema extension.

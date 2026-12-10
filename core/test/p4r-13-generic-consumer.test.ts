@@ -439,7 +439,7 @@ describe('P4R-13 disposable generic consumer lifecycle (release blocker)', () =>
       };
       expect(lock.content_hash).toBe(frameworkPinForPackage(RELEASE).content_hash);
       expect(existsSync(join(repo, 'package.json'))).toBe(false);
-      const skill = read(repo, '.codex/skills/crucible-propose/SKILL.md');
+      const skill = read(repo, '.agents/skills/crucible-propose/SKILL.md');
       expect(skill).toContain(`${CLI} propose <change>`);
       expect(read(repo, 'crucible.yaml')).toContain(JSON.stringify(UNIT_COMMAND));
 
