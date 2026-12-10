@@ -87,6 +87,24 @@ and verification evidence.  Interrupted work resumes by inspecting reality.
 Any local cache is gitignored, disposable, and forbidden as an enforcement
 input.  Git plus sealed artifacts provide the audit record.
 
+*P4R-14C amendment (status rule):* `status` derives each phase and its next
+action from files alone; it runs no adapter and reads no cache.
+
+| Phase | Derived from | Next |
+| --- | --- | --- |
+| `absent` | no `openspec/changes/<change>/` and no archived directory for the name | `propose <change>` |
+| `proposed` | the bundle parses; no `approval.yaml` | `approve <change> --approved-by <your-email>` (human terminal) |
+| `approval-void` | a seal exists and a sealed hash mismatches | `amend <change>` |
+| `approved` | the seal is current; no non-empty `tasks.md` | `implement <change>` |
+| `implemented` | the seal is current; `tasks.md` is non-empty | `archive <change>` |
+| `archived` | no active directory; `openspec/changes/archive/<YYYY-MM-DD>-<change>/` exists (the lexically last one if several) | none; the report names the archive directory |
+
+An active directory always wins over an archived one of the same name.
+Rationale: a green `verify` leaves no artifact and a cache cannot decide
+(invariants 1, 12), so `status` points at `archive`, which re-runs `verify`
+and refuses red with `VERIFY_RED` naming `verify`; a premature suggestion
+costs one refused command, never a wrong transition.
+
 ## 4. Proposal and oracle lifecycle
 
 The propose skill uses the packaged, pinned OpenSpec runtime and Crucible's
@@ -136,6 +154,12 @@ The seal covers:
 The schema, not a fixed filename list, determines custom artifact membership.
 Any hash mismatch voids approval.  The agent cannot create or refresh a seal.
 
+*P4R-14C amendment:* the review surface shows no tier, and an interactive
+approval renders it once, through the pager, before the prompts; after the
+prompts `approve` prints only the sealed or declined line (`--yes`, which
+pages nothing, prints the surface once).  Rationale: the walkthrough's second
+full copy after `y` (U15) buried the confirmation.
+
 ## 6. Implement and deterministic verify
 
 The implement skill calls a CLI preflight.  Implementation is refused unless
@@ -152,11 +176,38 @@ applicable deterministic set:
 - build, typecheck, lint, and other declared deterministic suites;
 - schema, traceability, approval-hash, adapter-pin, and oracle-immutability
   checks;
-- concrete size and protected-path policies ratified for the reset.
+- concrete size and protected-path policies once ratified for the reset (none
+  is active in `verify` as of P4R-14C; see §12).
 
 Oracle `skip`, missing targets, malformed tool output, missing prerequisites,
 or uncertain parsing are red.  Same-session agent review may produce useful
 observations but is never completion evidence.
+
+*P4R-14C amendment (red first):* after writing `tasks.md` and before editing
+implementation code, the implement skill, following the implement preflight's
+instruction, runs `verify` once and reports the current-change oracle as red.
+If a current-change oracle already passes before any code change, the agent
+reports it to the human and stops, because the oracle may not pin the new
+behavior and an amendment may be needed.  A change with no current-change
+oracle (a refactor) skips this step.  Rationale: the walkthrough's "red before
+the code change" evidence must not depend on the operator asking for it (U10).
+It is steering only (invariant 10): the CLI neither records nor requires the
+red run, and bugfix red-on-base stays the CLI-judged rule.
+
+*P4R-14C amendment (diff base):* `verify`, `archive`, and `ci verify` compute
+no diff for feature or refactor changes.  The only consumer of a diff base is
+the bugfix red-on-base run.  Its base is CI's exact base commit B, or
+`--diff-base <ref>` locally, else the merge-base of `HEAD` and `origin/HEAD`.
+If that cannot be computed the command fails closed (exit 3) with a hint naming
+`git remote set-head origin --auto` and `--diff-base <ref>`.  There is no
+upstream or default-branch guessing.  Rationale: the base selects the code a
+reproduction must fail on, so a guessed base could silently change that
+evidence; and `init` usually runs before a remote exists, so it cannot set
+`origin/HEAD`.  `git push -u` and `gh repo create --push` never create it (U8).
+
+*P4R-14C amendment (labels):* each command labels its own validation report
+(`propose <change>: …`, never `verify <change>: …`).  Rationale: a proposal
+reported as a passing `verify` read as green before any code existed (U16).
 
 The words `verify` and `ai-review` are never interchangeable:
 
@@ -202,6 +253,12 @@ change therefore never lands on the target branch as an intermediate state.
 Because the feature PR introduces the already-archived change, there is no
 ordinary archive-only PR, blocked-archive recovery lane, or post-merge archive
 registration protocol.
+
+*P4R-14C amendment:* after archive, `status <change>` reports `archived`, names
+the archive directory, and suggests no further Crucible step (§3), and
+`propose <change>` refuses the archived name and asks for a new one.
+Rationale: reporting `absent` and suggesting `propose` (U13) invited a second
+change under a name the archive already holds.
 
 ## 9. Distribution and adapters
 
@@ -317,6 +374,28 @@ may be enforced directly when required by an acceptance test.  Existing tier,
 override, trajectory, mutation, routing, and ratchet designs are historical
 inputs, not active Phase 4R contracts.  They may return only after the thin
 lifecycle is qualified and a separate design proves their user value.
+
+*P4R-14C decision (U17, 2026-12-10):* the reset lifecycle computes no tier,
+routing, diff cap, or trajectory stamp.
+
+- `verify`, `archive`'s verify re-run, and `ci verify` assemble no diff facts,
+  report no tier or routing, add no `LOCAL_VERIFY_NOT_RUN` advisory, and write
+  no tier snapshot.
+- `approve` computes and shows no tier.
+- `init` writes only the `crucible.yaml` keys the reset enforces (`adapters`
+  and `suites`; `ai_review` stays an optional key the human adds).
+- The enforcement loader still accepts the legacy `risk`, `tiers`,
+  `trajectory`, and `audit` blocks, strictly validated, so existing consumers
+  and target-branch configs keep loading.  No reset command reads them.
+
+Rationale: this section and the charter already park these designs.  Their live
+remnants enforced nothing the reset promises.  They produced the U8 exit 3 and
+the U9 noise.  Removing them makes U8 disappear for feature and refactor
+changes, so diff-base discovery does not need to get cleverer.  The charter
+still allows a repository-level size cap.  It returns only through its own task
+with acceptance tests, and it takes its base from CI's exact B or an explicit
+ref (§6), never a guess.  The parked `override.yaml` bypass found live in
+`verify` by the same review (U22) is removed separately by P4R-14D.
 
 ## 13. Framework maintenance
 

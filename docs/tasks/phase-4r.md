@@ -5,7 +5,8 @@
 > P4R-14's executable Spring/JUnit consumer and validation report are
 > implemented, and its manual Codex walkthrough was recorded green on 2026-12-10
 > after P4R-14A (Codex-discoverable skills) and P4R-14B (shipped CI workflows)
-> landed. P4R-14C remains open and does not block exit.
+> landed. P4R-14C (design gate settled 2026-12-10) and P4R-14D (found by that
+> gate) remain open and do not block exit.
 > Test-first and commit-at-every-green-step remain law.
 
 Each task is one focused session unless its own delivery protocol explicitly
@@ -665,63 +666,248 @@ checkouts, base-owned `ci verify`). Base and candidate checkouts use `fetch-dept
 
 ### P4R-14C · Walkthrough UX fixes
 
-Tier: Opus / Terra
+Tier: Opus / Terra (design gate settled 2026-12-10 by a Fable / Sol pass)
 
-Depends: P4R-14 (found by its manual walkthrough, findings U8, U9, U10, U13)
+Depends: P4R-14 (found by its manual walkthrough: findings U8, U9, U10, U13,
+U15, U16, U17). Run P4R-14D first, or in the same session as a declared
+cluster: both edit `verify.ts` and `report.ts`.
 
-Reads: design §3 (artifact-derived state), §6 (implement and verify), §8
-(archive); `core/src/commands/status.ts`, `verify.cli.ts`, `archive.ts`;
-`core/src/skills/`; the validation report's findings table.
+Reads: design §3 (P4R-14C status rule), §5, §6 (P4R-14C red-first, diff-base,
+and label amendments), §8, §12 (P4R-14C decision); charter §Additions row 2,
+§Modifications from V1, §Historical Tier Design, §State and Audit in Phase 4R;
+validation report §2, rows U8–U17.
 
-Problem: the first hands-on walkthrough completed, but four rough edges made
-the flow confusing:
+Problem: in the first hands-on walkthrough, parked tier, routing, diff-cap, and
+trajectory machinery was still live in the reset `verify`, `approve`, and
+`init` (U17). It made `verify` exit 3 without `origin/HEAD` (U8) and printed a
+stale `LOCAL_VERIFY_NOT_RUN` advisory (U9). `status` never advanced past
+`verify` (U9) and forgot archived changes (U13). The implement skill never
+showed the oracle red before the code change (U10). `approve` printed the bundle
+twice (U15), and `propose` called its own validation `verify … PASS` (U16).
 
-- U8: `verify` exits 3 when `origin/HEAD` is missing (normal after
-  `gh repo create --source . --push` or `git push -u`).
-- U9: after a green `verify`, the parked trajectory check still warns
-  `LOCAL_VERIFY_NOT_RUN`, and `status` still reports `Next: verify`.
-- U10: the implement skill runs `verify` only after changing code, so the
-  operator never sees the sealed oracle red before implementation.
-- U13: after `archive`, `status <change>` reports `absent` and suggests
-  `propose`.
+Decisions (settled by the design gate; do not relitigate in the implementation
+session; design §3, §5, §6, §8, §12):
+
+- U17/U8: remove the parked machinery from the reset lifecycle; do not ratify a
+  size cap. A diff base is then needed only for the bugfix red-on-base run. It
+  is never guessed: CI's exact B, else `--diff-base`, else the merge-base with
+  `origin/HEAD`, else exit 3 with a `git remote set-head origin --auto` hint.
+  `init` does not try to set `origin/HEAD`, because it usually runs before a
+  remote exists.
+- U9: `Next: archive` once `tasks.md` is non-empty. No cache, no verify record.
+- U13: a new `archived` phase with no next step.
+- U10: red first is steering in the implement preflight instruction and the
+  skill, not a CLI gate. The site wording stays as it is, because it becomes
+  true.
+- U15/U16: mechanical, as specified below.
 
 Delivers:
 
-- `verify` finds a diff base without `origin/HEAD` (upstream or the remote's
-  default branch), or fails with a hint naming
-  `git remote set-head origin --auto`;
-- the parked `LOCAL_VERIFY_NOT_RUN` warning no longer appears in the reset
-  lifecycle, and `status` advances to `archive` after a green verify using
-  only artifact-derived evidence (invariant 1: no cache as an enforcement
-  input);
-- the implement skill runs `verify` once before editing code and reports the
-  red oracle, or the site's walkthrough step is reworded to match;
-- `status` reports an archived change as archived, names its archive
-  directory, and suggests no further step for it.
+1. **Parked machinery out of the reset lifecycle (U17, U8, U9 advisory).**
+   - `liveVerifyDeps` supplies no `diffFacts`. So `verify`, `archive`'s verify
+     re-run, and `ci verify` compute no tier, routing, or diff cap and add no
+     trajectory stamp. The `verify` CLI writes no `state.yaml` tier snapshot.
+     Its human and `--json` output and its notify summary carry no `tier`,
+     `routing`, or `trajectory`.
+   - The diff base is resolved only inside the bugfix `runOnBase` edge, which is
+     already lazy. Its failure keeps exit 3 but says it is the bugfix
+     reproduction base. The hint names `git remote set-head origin --auto` and
+     `--diff-base <ref>`. The `verify --diff-base` help text names that single
+     use.
+   - `approve`'s overview header drops the `tier:` segment, and the reset
+     approve path computes no tier. The dormant `CRITICAL_NEEDS_GATE` and tier
+     branch in `approve.ts` may be deleted.
+   - `init` renders `crucible.yaml` with only `adapters` and `suites`: no
+     `risk`, `tiers`, `trajectory`, or `audit`.
+   - The enforcement schema makes `risk`, `tiers`, `trajectory`, and `audit`
+     optional. When present they are still strictly validated, and an unknown
+     key still fails closed. No reset command reads them.
+2. **`status` rule (U9, U13).** Follow the design §3 table exactly.
+   - `implemented` has next `.crucible/bin/crucible archive <change>`. The
+     human render adds one line saying archive re-runs verify and refuses a
+     red change.
+   - New `archived` phase, used when no active directory exists and
+     `openspec/changes/archive/` holds a directory whose name matches
+     `^\d{4}-\d{2}-\d{2}-<change>$` exactly. With several matches, use the
+     lexically last. Report JSON carries `archive: <repo-relative dir>` and
+     `next: null`. The render says
+     `Next:   none — archived at <dir>; commit it and open the PR`. Status does
+     not re-hash archived bytes; `ci verify` judges them.
+   - An active directory wins over an archived one of the same name.
+   - `propose <change>` for an archived name refuses with exit 2,
+     `CHANGE_ARCHIVED`, a message naming the archive directory, and the hint
+     "choose a new change name".
+3. **Red first (U10).** The implement preflight instruction, when there is no
+   `tasks.md` yet, and the rendered `crucible-implement` skill (Codex and
+   Claude) give this order:
+   1. Author `tasks.md`.
+   2. Before any code change, run `.crucible/bin/crucible verify <change>`
+      once and report the current-change oracle failing.
+   3. If a current-change oracle already passes, stop and report it to the
+      human: the oracle may not pin the new behavior, and amend may be needed.
+   4. Implement and re-run `verify` until it is green.
+   5. Run `crucible-archive`.
 
-Acceptance:
+   The preflight omits the red-first step for a change with no current-change
+   oracles (refactor). Site: keep the implement step's "verify is red before the
+   service changes". In the `set-head` step, drop "is required" and say it is
+   needed only for bugfix-type changes and stays harmless otherwise.
+4. **`approve` prints once (U15).**
+   - Interactive approval shows the review surface only through the pager.
+     After the prompts the CLI prints only `Approved <change>; sealed N files.`
+     or `Approval declined; nothing was written.`
+   - `--yes` (no pager) prints the surface once, then the sealed line.
+5. **`propose` label (U16).** `propose <change>`'s validation report renders
+   with the `propose` label (`core/src/commands/active-session.cli.ts`).
 
-- a failing test per finding, then green: a repository without `origin/HEAD`;
-  status/verify output after a green verify; implement-skill text or site
-  wording; status after archive;
-- `status` stays reproducible from the same files (invariant 12);
-- P4R-13/14 release blockers stay green.
+Acceptance (each test is committed red before its fix, then turns green):
 
-Non-scope: changing verify's checks, the approval gate, or archive contents.
+- **U8:** in a new real-git test `core/test/p4r-14c-walkthrough-ux.test.ts`,
+  create a consumer with `git init -b main`, add a bare remote, and
+  `git push -u` (not `git clone`), so `refs/remotes/origin/HEAD` is absent.
+  With the packaged stub adapter, approve a feature change and implement it.
+  Then `verify` exits 0 (and exits 1, not 3, while red), and `archive` succeeds.
+  The P4R-13/14 blockers clone, so they could never see this.
+- **U8 residual:** a bugfix-type change in the same kind of repository:
+  - `verify` without `--diff-base` exits 3, and its hint contains
+    `git remote set-head origin --auto`;
+  - with `--diff-base main` the reproduction check runs;
+  - after `git remote set-head origin --auto`, it runs without the flag.
+- **U17 verify:** with a legacy `crucible.yaml` that keeps `tiers` and
+  `trajectory.require_local_verify: true`, a green `verify`:
+  - prints no `tier`, `routing`, or `LOCAL_VERIFY_NOT_RUN`;
+  - has no `tier`, `routing`, or `trajectory` key in its `--json` report;
+  - leaves `openspec/changes/<change>/state.yaml` unwritten.
+  `ci verify` from B/H shows the same for its report.
+- **U17 init/config:** a fresh `init` writes no `risk`, `tiers`, `trajectory`,
+  or `audit`. The loader accepts the legacy blocks, but rejects a misspelled
+  key inside one (for example `tiers.trivial.diff_cpa`) and an unknown
+  top-level key.
+- **U17 approve:** the approve overview contains no `tier`.
+- **U9 status:** one test per phase in the design §3 table asserts `phase` and
+  `next`. For `implemented`, next is the `archive` command. Two `status` calls
+  on the same files return deep-equal reports, and so do calls before and after
+  a `verify` on unchanged files, which proves no cache feeds it (invariant 12).
+- **U13 status:**
+  - After `archive`, status reports `archived`, the exact archive directory,
+    and `next: null`, and its render does not contain `propose`.
+  - Change `world` does not match `2026-12-10-greet-world`.
+  - With two dated archives, status reports the later one.
+  - An active directory beats an archive of the same name.
+  - `propose <archived-name>` exits 2 with `CHANGE_ARCHIVED`.
+- **U10:**
+  - The no-tasks preflight instruction contains the verify run before any
+    code change and the stop-if-green rule, in that order.
+  - The refactor variant omits them.
+  - The rendered Codex and Claude `crucible-implement` skills contain the
+    same step.
+- **U15:** run the CLI with scripted stdin:
+  - interactive `y` shows the overview exactly once, then the sealed line;
+  - `q`/`N` shows the overview exactly once, then the declined line;
+  - `--yes` shows the overview exactly once.
+- **U16:** `propose <change>` output starts its report with
+  `propose <change>:` and contains no `verify <change>:`.
+- **Regression:** `npm test` and the P4R-13/14 release blockers stay green.
+  Update or delete every existing test that asserted tier, routing, diff cap,
+  or the trajectory stamp on the reset path in the same commit as the change
+  that breaks it, and name each in the commit message. Known:
+  - `core/src/commands/verify.test.ts`;
+  - `core/src/verifyx/report.test.ts`;
+  - `core/src/commands/approve.test.ts`;
+  - `core/src/config/enforcement.test.ts`;
+  - `core/test/target-branch-rule.test.ts` (move its "config comes from B"
+    observable from tiers to `suites`);
+  - `core/test/worked-examples.test.ts`;
+  - `core/test/change-type-flow.test.ts`;
+  - `core/test/p3-08-spring-boot-flow.test.ts`.
 
-Design gate (review of attempt 1, finding U17): U8 and part of U9 come from
-parked tier/diff-cap/routing/trajectory machinery that is still live in reset
-`verify`, `approve`, and `init`, contrary to design §12; `diff-cap` is the only
-local consumer of the diff base. Before implementation, a Fable / Sol design
-pass decides whether to remove that machinery from the reset lifecycle (then
-U8 disappears rather than needing smarter diff-base discovery) or to ratify a
-size cap as an active reset policy, and amends design §12 accordingly. That
-pass also fixes the U9 `status` rule: a green `verify` leaves no artifact, so
-"advance after a green verify" is not derivable without a cache; a candidate
-rule is `Next: archive` once `tasks.md` exists, because `archive` re-runs
-`verify` and refuses red.
+  The pure `core/src/tier/` module and its unit tests may stay as parked code
+  with no reset caller.
 
-Also in scope once the design gate is settled: U15 (`approve` prints the
-bundle twice) and U16 (`propose` labels its validation `verify … PASS`).
+Non-scope:
 
-Status: open — design gate first; does not block the Phase 4R walkthrough.
+- deleting the parked modules (`tier/`, `state/`, `escalate`);
+- the `override` bypass (P4R-14D);
+- a size cap of any kind;
+- `--diff-base` on `archive`;
+- CI templates (they read no tier or routing) and the trust partition;
+- U11, U12, U18.
+
+Start from:
+
+- `core/src/commands/verify.cli.ts` (`liveVerifyDeps`, the `--diff-base` help,
+  `recordSnapshotTier`, notify summary);
+- `core/src/commands/verify.ts` (tier/diff-cap/trajectory block);
+- `core/src/commands/diff-facts.ts` (`defaultBase` error and hint);
+- `core/src/verifyx/report.ts` (`diffCapCheck`, `routingFor`, `trajectoryStamp`,
+  `renderReport` lines);
+- `core/src/commands/ci-verify.ts` and `core/src/commands/archive.cli.ts`
+  (callers of `liveVerifyDeps`);
+- `core/src/commands/approve.ts`, `approve-surface.ts` (header), and
+  `approve.cli.ts` (U15);
+- `core/src/commands/init.ts` (`renderCrucibleYaml`);
+- `core/src/config/enforcement.ts`;
+- `core/src/commands/status.ts` and `status.cli.ts`;
+- `core/src/commands/active-session.cli.ts` (propose on archived name, U16
+  label);
+- `core/src/commands/implement-preflight.ts` and `core/src/skills/workflow.ts`
+  (U10);
+- `site/index.html` (the `set-head` step);
+- `core/test/p4r-13-generic-consumer.test.ts` (harness to copy for the new
+  test).
+
+Rebuilding with `npm run build && npm run package` rewrites
+`adapters/java-junit/package/java-junit.mjs` with a non-reproducible jar (U11).
+Run `git checkout` on it before every commit.
+
+Status: open. The design gate was settled on 2026-12-10, and design §3, §5,
+§6, §8, and §12 carry the decisions. The task is ready for an implementation
+session. It does not block Phase 5.
+
+### P4R-14D · Remove the parked override bypass from reset verify
+
+Tier: Opus / Terra
+
+Depends: P4R-05, P4R-10 (found by the P4R-14C design gate, finding U22)
+
+Reads: charter §Additions row 5 (Phase 4R ships no merge-gate bypass); design
+§7 (override parked), §10; `core/src/commands/verify.ts` (override block),
+`core/src/verifyx/report.ts` (`aggregate`), `core/src/commands/override.cli.ts`,
+`core/src/commands/ci-verify.ts`.
+
+Problem: `verify` still loads `openspec/changes/<change>/override.yaml`. When
+the file is present, `aggregate` forces the verdict to `pass` over red checks,
+as the existing `verify.test.ts` case "override present + a RED oracle check →
+verdict pass" shows. The file is not in the seal, the implementing agent can
+write it, and `crucible override` is still registered. `ci verify` runs the
+same core on the candidate's change, so an agent-written file can turn a red PR
+`verify` green. That contradicts charter row 5 and invariant 2.
+
+Delivers:
+
+- `verify` (local, `archive`'s re-run, `ci verify`) never reads
+  `override.yaml`, and the verdict is the checks' verdict.
+- A bundle file with that name is an ordinary unknown extra file (design §8.5)
+  with no trusted effect.
+- `crucible override` refuses with exit 2, code `OVERRIDE_PARKED`, and a hint
+  that a gate bypass is parked in Phase 4R (design §7). It writes nothing.
+
+Acceptance (each test committed red first):
+
+- a core `verify` with a valid `override.yaml` and a red oracle has verdict
+  `fail`, and its report has no `override` key;
+- `ci verify` with exact B and H, where H's archived change carries an
+  `override.yaml` and a failing oracle, is red;
+- `crucible override <change> "<reason>"` exits 2 with `OVERRIDE_PARKED` and
+  creates no file;
+- the old override verdict tests are deleted or inverted in the same commit;
+- `npm test` and the P4R-13/14 release blockers stay green.
+
+Non-scope: deleting `artifacts/override.ts` or `escalate`; designing a future
+override.
+
+Status: open. The P4R-14C design gate found it on 2026-12-10, and it should
+land before or with P4R-14C. Code reading shows that until it lands, an
+`override.yaml` in a PR's change turns the CI `verify` verdict green over red
+checks (`assertCandidateArchive` rejects no unsealed extra file). The `ci verify`
+acceptance test above confirms it red-first.
