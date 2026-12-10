@@ -36,7 +36,7 @@ export async function preflightAmendment(
     throw preconditionError(
       'NO_APPROVAL',
       `Cannot amend ${options.change}: no approval.yaml exists in ${changeRel}.`,
-      `Run \`.crucible/bin/crucible approve ${options.change}\` before changing approved intent or oracle inputs.`,
+      `Run \`.crucible/bin/crucible approve ${options.change} --approved-by <your-email>\` before changing approved intent or oracle inputs.`,
     );
   }
 
@@ -61,7 +61,7 @@ export async function preflightAmendment(
       change: options.change,
       phase: 'ready-for-reseal',
       report: validation.report,
-      instruction: `Ask a human to run \`.crucible/bin/crucible approve --amend ${options.change}\` in a terminal.`,
+      instruction: `Ask a human to run \`.crucible/bin/crucible approve --amend ${options.change} --approved-by <your-email>\` in a terminal.`,
     };
   }
   return {

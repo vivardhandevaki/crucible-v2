@@ -186,7 +186,7 @@ function nextCommand(phase: StatusPhase, change: string): string {
     case 'absent':
       return `.crucible/bin/crucible propose ${change}`;
     case 'proposed':
-      return `.crucible/bin/crucible approve ${change}`;
+      return `.crucible/bin/crucible approve ${change} --approved-by <your-email>`;
     case 'approval-void':
       return `.crucible/bin/crucible amend ${change}`;
     case 'approved':

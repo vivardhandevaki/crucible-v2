@@ -192,7 +192,7 @@ export function parseApproval(text: string, source: string): Approval {
     throw invalidInputError(
       'INVALID_APPROVAL',
       `${source}: approval.yaml is not valid YAML — ${messageOf(cause)}`,
-      'Do not hand-edit approval.yaml; re-run `.crucible/bin/crucible approve <change>` to re-seal.',
+      'Do not hand-edit approval.yaml; re-run `.crucible/bin/crucible approve <change> --approved-by <your-email>` to re-seal.',
     );
   }
 
@@ -203,7 +203,7 @@ export function parseApproval(text: string, source: string): Approval {
     throw invalidInputError(
       'INVALID_APPROVAL',
       `${source}: approval.yaml invalid — ${where}: ${issue.message}`,
-      'Do not hand-edit approval.yaml; re-run `.crucible/bin/crucible approve <change>` to re-seal.',
+      'Do not hand-edit approval.yaml; re-run `.crucible/bin/crucible approve <change> --approved-by <your-email>` to re-seal.',
     );
   }
   return result.data;
@@ -219,7 +219,7 @@ export function loadApproval(path: string): Approval {
       throw preconditionError(
         'NO_APPROVAL',
         `No approval.yaml found at ${path}.`,
-        'Run `.crucible/bin/crucible approve <change>` to seal the reviewed bundle before implementing.',
+        'Run `.crucible/bin/crucible approve <change> --approved-by <your-email>` to seal the reviewed bundle before implementing.',
       );
     }
     throw invalidInputError(

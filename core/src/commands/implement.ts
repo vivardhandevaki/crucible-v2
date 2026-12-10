@@ -122,7 +122,7 @@ export async function implement(
     throw preconditionError(
       'APPROVAL_VOID',
       `Cannot implement ${change}: the approval is void — these sealed files changed or went missing since approval:\n${detail}`,
-      `Re-review and re-run \`.crucible/bin/crucible approve ${change}\` to re-seal, then \`.crucible/bin/crucible implement ${change}\`.`,
+      `Re-review and re-run \`.crucible/bin/crucible approve ${change} --approved-by <your-email>\` to re-seal, then \`.crucible/bin/crucible implement ${change}\`.`,
     );
   }
 

@@ -904,12 +904,13 @@ $ npm ci && npm run build && npm run package</code></pre>
           <article class="walk-step">
             <span class="step-meta">Once · a disposable project</span>
             <h3>Copy the Spring hello-world fixture into a fresh Git repository.</h3>
-            <p>Use a GitHub repository you own as the remote, so you can open a real pull request later.</p>
+            <p>Use a GitHub repository you own as the remote, so you can open a real pull request later. Pushing with <code>-u</code> does not create <code>origin/HEAD</code> (only <code>git clone</code> does), and Crucible's local diff base needs it, so <code>set-head</code> below is required.</p>
             <pre><code>$ rsync -a --exclude canned crucible-v2/fixtures/spring-hello-world/ greeting-app/
 $ cd greeting-app
 $ printf 'target/\n' > .gitignore
 $ git init -b main && git add -A && git commit -m "Spring baseline"
-$ git remote add origin &lt;your-repo-url&gt; && git push -u origin main</code></pre>
+$ git remote add origin &lt;your-repo-url&gt; && git push -u origin main
+$ git remote set-head origin --auto</code></pre>
           </article>
 
           <article class="walk-step">

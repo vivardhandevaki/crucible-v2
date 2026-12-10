@@ -4,8 +4,7 @@
 > historical reset boundary. P4R-00 through P4R-13 are implemented.
 > P4R-14's executable Spring/JUnit consumer and validation report are
 > implemented; its manual Codex walkthrough remains, and Phase 4R exit waits on it.
-> P4R-14A (Codex-discoverable skills) and P4R-14B (shipped CI workflows; code landed,
-> greeting-app PR re-run pending) must land
+> P4R-14A (Codex-discoverable skills) and P4R-14B (shipped CI workflows; done) must land
 > before that walkthrough.
 > Test-first and commit-at-every-green-step remain law.
 
@@ -650,13 +649,13 @@ Acceptance:
 Non-scope: changing the trust partition, required-workflow deployment, or AI
 review policy.
 
-Status: implemented 2026-12-10 — templates read `GITHUB_EVENT_PATH` and fail
+Status: done 2026-12-10 — templates read `GITHUB_EVENT_PATH` and fail
 closed with `CRUCIBLE_EVENT_PATH_MISSING` / `_UNREADABLE` / `_MALFORMED`;
 `ci-templates/src/identity-step.test.ts` executes each identity step as a runner
 does; the P4R-13/14 `prVerify` now drives the consumer's installed workflow
 through `core/test/support/workflow-runner.ts` (identity step, B/H/target-tip
-checkouts, base-owned `ci verify`). The remaining item is the greeting-app PR
-re-run, recorded in the validation report (U14).
+checkouts, base-owned `ci verify`). Base and candidate checkouts use `fetch-depth: 0`
+(U19). Verified green on GitHub: greeting-app-2 PR #1, 2026-12-10.
 
 ### P4R-14C · Walkthrough UX fixes
 

@@ -502,7 +502,7 @@ function managedBlock(): string {
     "- Where am I, what's next: `.crucible/bin/crucible status <change>`",
     '- Propose a change (scaffold, then validate): `.crucible/bin/crucible propose <change>`',
     '- Approve it — a human, in a separate terminal, never the agent:',
-    '  `.crucible/bin/crucible approve <change>`',
+    '  `.crucible/bin/crucible approve <change> --approved-by <your-email>`',
     '- Implement against the sealed oracles: `.crucible/bin/crucible implement <change>`',
     '- Check green/red: `.crucible/bin/crucible verify <change>`',
     '- Archive the complete change before the PR: `.crucible/bin/crucible archive <change>`',

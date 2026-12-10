@@ -211,14 +211,14 @@ export async function approve(options: ApproveOptions, deps: ApproveDeps): Promi
     throw preconditionError(
       'APPROVAL_EXISTS',
       `Cannot approve ${change}: approval.yaml already exists. Direct sealed edits require amendment, not a replacement seal.`,
-      `Run \`.crucible/bin/crucible amend ${change}\` to validate the changed intent/oracle bundle, then ask a human to run \`.crucible/bin/crucible approve --amend ${change}\`.`,
+      `Run \`.crucible/bin/crucible amend ${change}\` to validate the changed intent/oracle bundle, then ask a human to run \`.crucible/bin/crucible approve --amend ${change} --approved-by <your-email>\`.`,
     );
   }
   if (options.amend === true && !existingApproval) {
     throw preconditionError(
       'NO_APPROVAL',
       `Cannot amend-approve ${change}: no prior approval.yaml exists.`,
-      `Run \`.crucible/bin/crucible approve ${change}\` for the initial human seal.`,
+      `Run \`.crucible/bin/crucible approve ${change} --approved-by <your-email>\` for the initial human seal.`,
     );
   }
   if (options.amend === true && existingApproval && verifyApproval(root, existingApproval).valid) {
@@ -275,7 +275,7 @@ export async function approve(options: ApproveOptions, deps: ApproveDeps): Promi
     throw preconditionError(
       'LINT_RED',
       `Cannot approve ${change}: traceability lint failed —\n${detail}`,
-      `Fix the bundle and re-run \`.crucible/bin/crucible propose ${change}\`, then \`.crucible/bin/crucible approve ${change}\`.`,
+      `Fix the bundle and re-run \`.crucible/bin/crucible propose ${change}\`, then \`.crucible/bin/crucible approve ${change} --approved-by <your-email>\`.`,
     );
   }
 
@@ -294,7 +294,7 @@ export async function approve(options: ApproveOptions, deps: ApproveDeps): Promi
         throw preconditionError(
           'BUNDLE_STALE',
           `Cannot approve ${change}: ${staleness.editedPath} was edited after ${leaf} was generated — the downstream artifacts may be stale.`,
-          `Regenerate coherently with \`.crucible/bin/crucible propose ${change}\`, or re-run \`.crucible/bin/crucible approve ${change} --confirm-consistency\` if you have checked the edits are consistent.`,
+          `Regenerate coherently with \`.crucible/bin/crucible propose ${change}\`, or re-run \`.crucible/bin/crucible approve ${change} --approved-by <your-email> --confirm-consistency\` if you have checked the edits are consistent.`,
         );
       }
       // The human asserts consistency: defer the re-stamp to the seal step so a
@@ -328,7 +328,7 @@ export async function approve(options: ApproveOptions, deps: ApproveDeps): Promi
     throw preconditionError(
       'CRITICAL_NEEDS_GATE',
       `Cannot approve ${change} with --yes: the critical tier requires the interactive per-oracle acknowledgment gate.`,
-      `Re-run \`.crucible/bin/crucible approve ${change}\` without --yes and acknowledge each oracle.`,
+      `Re-run \`.crucible/bin/crucible approve ${change} --approved-by <your-email>\` without --yes and acknowledge each oracle.`,
     );
   }
 

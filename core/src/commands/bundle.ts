@@ -162,7 +162,7 @@ export async function validateProposalBundle(
     approvalCandidates: [...candidates].sort(),
     reviseInstruction:
       phase === 'ready-for-approval'
-        ? `Proposal is ready for human approval: run \`.crucible/bin/crucible approve ${options.change}\` outside the agent session.`
+        ? `Proposal is ready for human approval: run \`.crucible/bin/crucible approve ${options.change} --approved-by <your-email>\` outside the agent session.`
         : `Revise ${firstFailure(finalReport)} in this active session, then re-run \`.crucible/bin/crucible propose ${options.change}\`.`,
   };
 }

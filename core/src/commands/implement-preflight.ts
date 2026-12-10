@@ -39,7 +39,7 @@ export function preflightImplementation(options: {
     throw preconditionError(
       'NO_APPROVAL',
       `Cannot implement ${options.change}: no approval.yaml exists in ${changeRel}.`,
-      `Run \`.crucible/bin/crucible approve ${options.change}\` to seal the reviewed bundle before implementing.`,
+      `Run \`.crucible/bin/crucible approve ${options.change} --approved-by <your-email>\` to seal the reviewed bundle before implementing.`,
     );
   }
   const approval = loadApproval(approvalPath);

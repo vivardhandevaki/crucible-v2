@@ -117,7 +117,7 @@ export async function archive(options: ArchiveOptions, deps: ArchiveDeps): Promi
     throw preconditionError(
       'NOT_APPROVED',
       `Change ${change} is not approved — only a sealed change can join the regression archive.`,
-      `Run \`.crucible/bin/crucible approve ${change}\` in a human terminal first.`,
+      `Run \`.crucible/bin/crucible approve ${change} --approved-by <your-email>\` in a human terminal first.`,
     );
   }
   const approval = loadApproval(approvalPath);
@@ -138,7 +138,7 @@ export async function archive(options: ArchiveOptions, deps: ArchiveDeps): Promi
     throw preconditionError(
       'SCHEMA_ARTIFACT_UNSEALED',
       `Cannot archive ${change}: required approval inputs are absent from approval.yaml: ${unsealed.join(', ')}.`,
-      `Run \`.crucible/bin/crucible amend ${change}\` and ask a human to run \`.crucible/bin/crucible approve --amend ${change}\`.`,
+      `Run \`.crucible/bin/crucible amend ${change}\` and ask a human to run \`.crucible/bin/crucible approve --amend ${change} --approved-by <your-email>\`.`,
     );
   }
 

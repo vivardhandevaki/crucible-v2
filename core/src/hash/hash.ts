@@ -23,7 +23,7 @@ export function hashFile(path: string): string {
     throw invalidInputError(
       'HASH_UNREADABLE',
       `${path}: could not be read to hash — ${messageOf(cause)}`,
-      'A covered file is missing or unreadable; re-run `.crucible/bin/crucible approve <change>` to re-seal.',
+      'A covered file is missing or unreadable; re-run `.crucible/bin/crucible approve <change> --approved-by <your-email>` to re-seal.',
     );
   }
   return createHash('sha256').update(bytes).digest('hex');

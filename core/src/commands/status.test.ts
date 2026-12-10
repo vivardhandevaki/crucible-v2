@@ -92,7 +92,7 @@ describe('status — derives phase + next command at each fixture stage (design 
   it('proposed: bundle parses, no seal → approve is next', () => {
     const report = status(options(), deps());
     expect(report.phase).toBe('proposed');
-    expect(report.next).toBe(`.crucible/bin/crucible approve ${CHANGE}`);
+    expect(report.next).toBe(`.crucible/bin/crucible approve ${CHANGE} --approved-by <your-email>`);
   });
 
   it('approved: valid seal, no tasks.md → implement is next', () => {
@@ -142,7 +142,7 @@ describe('P4R-02 status — interrupted active sessions resume from artifacts on
     const report = status(options(), deps());
 
     expect(report.phase).toBe('proposed');
-    expect(report.next).toBe(`.crucible/bin/crucible approve ${CHANGE}`);
+    expect(report.next).toBe(`.crucible/bin/crucible approve ${CHANGE} --approved-by <your-email>`);
     expect(existsSync(join(scratch, STATE_REL))).toBe(false);
   });
 });
