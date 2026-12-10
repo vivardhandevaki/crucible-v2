@@ -74,7 +74,7 @@ export type CheckResult = z.infer<typeof checkResultSchema>;
  * trivial/standard green → the auto-merge path. Carried in verify's report and
  * consumed by CI's `route` job (charter §The Target-Branch Rule mechanics). */
 export const routingDecisionSchema = z.strictObject({
-  /** `human` iff the effective tier is critical OR an override is present; else `auto`. */
+  /** `human` iff the effective tier is critical; else `auto`. */
   decision: z.enum(['auto', 'human']),
   /** Deterministic "why" lines, tier reasons included, for status/CI display. */
   reasons: z.array(z.string().min(1)),
@@ -94,18 +94,6 @@ export const ratchetIssueSchema = z.strictObject({
   labels: z.array(z.string().min(1)).nonempty(),
 });
 export type RatchetIssue = z.infer<typeof ratchetIssueSchema>;
-
-/** The override record surfaced in a verify report (design phase-2.md §3): WHY the
- * gate was bypassed and the ratchet issue CI must file. Its presence forces the
- * verdict to `pass` (the bypass is permitted) and routing to `human` regardless of
- * tier — loud, never quiet (charter row 5: visibility replaces prohibition). */
-export const overrideReportSchema = z.strictObject({
-  /** The human's stated reason for the bypass (from override.yaml). */
-  reason: z.string().min(1),
-  /** The ratchet issue payload CI files idempotently. */
-  issue: ratchetIssueSchema,
-});
-export type OverrideReport = z.infer<typeof overrideReportSchema>;
 
 /** The adversarial-reviewer record carried on a verify report (P2-10; charter
  * §Verdict Schema; design phase-2.md §5). Present iff the review check ran.
@@ -154,11 +142,6 @@ export const verifyReportSchema = z.strictObject({
   tier: tierDecisionSchema.optional(),
   /** The merge-path routing derived from the tier. Present iff `tier` is. */
   routing: routingDecisionSchema.optional(),
-  /** The 2am escape hatch (design §3). Present iff an override.yaml is in the
-   * bundle: the verdict is forced `pass` (bypass permitted) and routing forced
-   * `human`. Its `issue` is the ratchet payload CI files. Absent on the common
-   * path — an override is the loud exception, not the rule. */
-  override: overrideReportSchema.optional(),
   /** The adversarial-reviewer record (P2-10). Present iff the review check ran
    * (CI always; locally only under `verify --review`) — carries the pinned
    * rubric hash, the reviewing model, and the PR-bound observations. */
@@ -169,12 +152,11 @@ export const verifyReportSchema = z.strictObject({
 });
 export type VerifyReport = z.infer<typeof verifyReportSchema>;
 
-/** The tier/routing/override/review extras threaded into an aggregated report.
+/** The tier/routing/review extras threaded into an aggregated report.
  * `tier` and `routing` travel together (both or neither); the rest are independent. */
 export interface ReportExtras {
   tier?: TierDecision;
   routing?: RoutingDecision;
-  override?: OverrideReport;
   review?: ReviewReport;
   trajectory?: TrajectoryReport;
 }
@@ -367,20 +349,6 @@ export function routingFor(decision: TierDecision): RoutingDecision {
 }
 
 /**
- * Routing when an override is present (design §3): FORCED to `human` regardless of
- * the computed tier — the override buys a gate bypass, and the compensating
- * control is a mandatory human review. The tier's own routing reasons are folded
- * in beneath so the report still explains what the tier would have decided. Pure.
- */
-export function routingWithOverride(decision: TierDecision): RoutingDecision {
-  const base = routingFor(decision);
-  return {
-    decision: 'human',
-    reasons: ['override present → human review required regardless of tier', ...base.reasons],
-  };
-}
-
-/**
  * Review check (P2-10; charter §Verdict Schema & the Enumerated-Blocking Rule;
  * design phase-2.md §5): green iff the fail-closed evaluator (review/verdict.ts)
  * decided `pass`. Every failure shape is a red CHECK, never a throw — a
@@ -456,10 +424,8 @@ export function approvalCheck(result: VerifyResult): CheckResult {
 /**
  * Fold the executed checks into the final report. Verdict is `pass` iff every
  * check passed (an empty list is vacuously green — nothing promised, nothing to
- * disprove) — UNLESS an override is present, which forces the verdict to `pass`
- * (the gate bypass is permitted; design §3). The per-check statuses are preserved
- * verbatim either way, so an override report still shows exactly which checks it
- * bypassed. Validated against the schema so a malformed report fails closed.
+ * disprove). There is no bypass in Phase 4R (design §7). Validated against the
+ * schema so a malformed report fails closed.
  */
 export function aggregate(
   change: string,
@@ -467,16 +433,15 @@ export function aggregate(
   extras: ReportExtras = {},
 ): VerifyReport {
   const checksVerdict: CheckStatus = checks.every((c) => c.status === 'pass') ? 'pass' : 'fail';
-  // An override permits the bypass: the verdict is green-with-override, but the red
-  // checks remain visible in the report and routing is forced human (CI still gates).
-  const verdict: CheckStatus = extras.override ? 'pass' : checksVerdict;
+  // The verdict is exactly the checks' verdict: there is no bypass in Phase 4R
+  // (charter row 5; design §7).
+  const verdict: CheckStatus = checksVerdict;
   return verifyReportSchema.parse({
     change,
     checks,
     verdict,
     ...(extras.tier ? { tier: extras.tier } : {}),
     ...(extras.routing ? { routing: extras.routing } : {}),
-    ...(extras.override ? { override: extras.override } : {}),
     ...(extras.review ? { review: extras.review } : {}),
     ...(extras.trajectory ? { trajectory: extras.trajectory } : {}),
   });
@@ -491,17 +456,12 @@ export function aggregate(
  */
 export function renderReport(report: VerifyReport, label = 'verify'): string {
   const lines: string[] = [];
-  const overrideNote = report.override ? ' (OVERRIDE)' : '';
-  lines.push(`${label} ${report.change}: ${report.verdict.toUpperCase()}${overrideNote}`);
+  lines.push(`${label} ${report.change}: ${report.verdict.toUpperCase()}`);
   if (report.tier) {
     lines.push(`  tier: ${report.tier.tier}`);
   }
   if (report.routing) {
     lines.push(`  routing: ${report.routing.decision}`);
-  }
-  if (report.override) {
-    lines.push(`  override: ${report.override.reason}`);
-    lines.push('    ↳ gate bypassed — human review forced; a ratchet issue will be filed');
   }
   for (const check of report.checks) {
     lines.push(`  [${check.status === 'pass' ? 'PASS' : 'FAIL'}] ${check.name}`);

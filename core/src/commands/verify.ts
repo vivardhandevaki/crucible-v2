@@ -57,18 +57,15 @@ import {
   suitesCheck,
   reproductionCheck,
   routingFor,
-  routingWithOverride,
   traceabilityCheck,
   trajectoryStamp,
   type CheckResult,
-  type OverrideReport,
   type ReportExtras,
   type DeclaredSuiteResult,
   type VerifyReport,
 } from '../verifyx/report.js';
 import { collectArchivedRequirementIds, collectRegressionSuite } from '../regression/regression.js';
 import { computeTier } from '../tier/tier.js';
-import { buildRatchetIssue, loadOverride } from '../artifacts/override.js';
 import { localVerifyRecorded } from '../state/state.js';
 import type { EnforcementConfig } from '../config/enforcement.js';
 import { preconditionError } from '../util/errors.js';
@@ -186,18 +183,6 @@ export async function verify(options: VerifyOptions, deps: VerifyDeps): Promise<
   // recomputes the tier (invariant 8's stance, applied to change types).
   assertTypeConformance(type, gatherTypeFacts(changeDir, oracles));
 
-  // Override — the 2am escape hatch (charter §Override; design §3). An
-  // override.yaml in the bundle PERMITS a gate bypass: it forces the verdict green
-  // (in `aggregate`) and routing → human regardless of tier (below), and emits the
-  // ratchet-issue payload CI files. A malformed override.yaml is exit 3 from the
-  // loader (fail-closed) — a bypass we cannot read is not a bypass we honor.
-  const overridePath = join(changeDir, 'override.yaml');
-  let override: OverrideReport | undefined;
-  if (existsSync(overridePath)) {
-    const loaded = loadOverride(overridePath);
-    override = { reason: loaded.reason, issue: buildRatchetIssue(loaded) };
-  }
-
   // Tier / routing / diff-cap — computed ONLY when the caller supplied enforcement
   // config AND the diff-facts edge (the authoritative CLI/CI path). The `tier/`
   // module is pure (invariant 12): the git edge already ran in `deps.diffFacts`,
@@ -218,13 +203,10 @@ export async function verify(options: VerifyOptions, deps: VerifyDeps): Promise<
       },
       options.config,
     );
-    // An override forces routing → human regardless of the computed tier (design §3).
-    const routing = override ? routingWithOverride(decision) : routingFor(decision);
+    const routing = routingFor(decision);
     extras = { tier: decision, routing };
     capCheck = diffCapCheck(decision);
   }
-  // Carried on every path (inner-loop verify included) so a bypass is always flagged.
-  if (override) extras.override = override;
 
   // Trajectory stamp (P2-11; charter §278; design phase-2.md §6). ONLY when the
   // project opted in via `trajectory.require_local_verify` (the authoritative

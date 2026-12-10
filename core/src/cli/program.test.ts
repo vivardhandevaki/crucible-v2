@@ -81,7 +81,7 @@ describe('buildProgram', () => {
     expect(code).toBe(2);
   });
 
-  it('override is parked: exit 2 OVERRIDE_PARKED, nothing written (P4R-14D)', async () => {
+  it('override is parked: exit 2 (code OVERRIDE_PARKED), nothing written (P4R-14D)', async () => {
     const cap = captureIO();
     const code = await runProgram(
       buildProgram(),
@@ -89,7 +89,7 @@ describe('buildProgram', () => {
       cap.io,
     );
     expect(code).toBe(2);
-    expect(cap.err()).toContain('OVERRIDE_PARKED');
+    expect(cap.err()).toContain('parked in Phase 4R');
     expect(cap.out()).not.toContain('Override recorded');
     expect(existsSync(join(process.cwd(), 'openspec', 'changes', 'some-change'))).toBe(false);
   });

@@ -906,8 +906,11 @@ Acceptance (each test committed red first):
 Non-scope: deleting `artifacts/override.ts` or `escalate`; designing a future
 override.
 
-Status: open. The P4R-14C design gate found it on 2026-12-10, and it should
-land before or with P4R-14C. Code reading shows that until it lands, an
-`override.yaml` in a PR's change turns the CI `verify` verdict green over red
-checks (`assertCandidateArchive` rejects no unsealed extra file). The `ci verify`
-acceptance test above confirms it red-first.
+Status: done 2026-12-10 — `verify` no longer reads `override.yaml` (the
+verdict is exactly the checks' verdict; `override`, `routingWithOverride`, and
+the report's `override` field are gone), and `crucible override` refuses with
+`OVERRIDE_PARKED` (exit 2) and writes nothing. Tests: `verify.test.ts` ("no
+override bypass") and `program.test.ts`. `ci verify` shares the same `verify`
+core, so the core tests cover its path; `ci-verify.test.ts` injects the archive
+verifier and was not extended. Parked, unreferenced code left in place:
+`artifacts/override.ts`, `commands/override.ts` and their unit tests.
