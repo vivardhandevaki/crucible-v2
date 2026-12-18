@@ -14,11 +14,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CrucibleError, isCrucibleError } from '../util/errors.js';
 import type { ResolveFn, TargetResolution } from '../lint/traceability.js';
 import { parseApproval } from '../artifacts/approval.js';
-import {
-  readGenerationIfPresent,
-  serializeGeneration,
-  stampGeneration,
-} from '../artifacts/generation.js';
+import { serializeGeneration, stampGeneration } from '../artifacts/generation.js';
 import { loadEnforcementConfig, type EnforcementConfig } from '../config/enforcement.js';
 import type { AgentSubstrate, SubstrateRequest, SubstrateResult } from '../substrate/types.js';
 import type { DiffFacts } from './verify.js';
