@@ -112,6 +112,12 @@ describe('buildProgram', () => {
     expect(cap.out()).toContain('archive');
   });
 
+  it('`archive --help` documents the UTC archive date (U18)', async () => {
+    const cap = captureIO();
+    await runProgram(buildProgram(), ['archive', '--help'], cap.io);
+    expect(cap.out()).toContain('UTC');
+  });
+
   it('archive with no <change> argument → exit 2 (required argument)', async () => {
     const cap = captureIO();
     const code = await runProgram(buildProgram(), ['archive'], cap.io);

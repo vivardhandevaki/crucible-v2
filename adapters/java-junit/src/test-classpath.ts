@@ -10,7 +10,7 @@ import { delimiter, join } from 'node:path';
 
 import { WireError } from './wire.js';
 
-const MAVEN_DEPENDENCY_PLUGIN =
+export const MAVEN_DEPENDENCY_PLUGIN =
   'org.apache.maven.plugins:maven-dependency-plugin:3.11.0:build-classpath';
 const GRADLE_TASK = 'cruciblePrintTestClasspath';
 const GRADLE_OUTPUT_PROPERTY = 'crucible.test.classpath.output';
@@ -57,6 +57,20 @@ export function assembleTestClasspath(
   return dedupeEntries([...outputDirectories, ...dependencies], 'test');
 }
 
+/** Read and validate the classpath file Maven's Dependency Plugin was asked to write. */
+export function readMavenDependencyClasspath(output: string): string[] {
+  if (!existsSync(output)) {
+    throw new WireError('Maven did not write its requested test classpath output file');
+  }
+  const entries = parseMavenDependencyClasspath(readFileSync(output, 'utf8'));
+  for (const entry of entries) {
+    if (!existsSync(entry)) {
+      throw new WireError(`Maven reported a test dependency that does not exist: ${entry}`);
+    }
+  }
+  return entries;
+}
+
 /** Ask Maven for its resolved test-scope dependency classpath. */
 export function mavenDependencyClasspath(opts: MavenDependencyClasspathOptions): string[] {
   const scratch = mkdtempSync(join(tmpdir(), 'crucible-maven-classpath-'));
@@ -74,16 +88,7 @@ export function mavenDependencyClasspath(opts: MavenDependencyClasspathOptions):
         `\`${mvnBin} ${MAVEN_DEPENDENCY_PLUGIN}\` failed (exit ${String(proc.status)}); cannot resolve test classpath:\n${tail(proc.stdout, proc.stderr)}`,
       );
     }
-    if (!existsSync(output)) {
-      throw new WireError('Maven did not write its requested test classpath output file');
-    }
-    const entries = parseMavenDependencyClasspath(readFileSync(output, 'utf8'));
-    for (const entry of entries) {
-      if (!existsSync(entry)) {
-        throw new WireError(`Maven reported a test dependency that does not exist: ${entry}`);
-      }
-    }
-    return entries;
+    return readMavenDependencyClasspath(output);
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
