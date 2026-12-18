@@ -133,9 +133,6 @@ export async function runWorkflowJob(options: WorkflowRunOptions): Promise<Workf
         const ref = withArgs.ref ?? options.eventSha;
         const dest = resolve(options.workspace, withArgs.path ?? '.');
         const source = options.resolveCheckout(repository, ref);
-        const target = /^[0-9a-f]{40}$/.test(ref)
-          ? ref
-          : ref.replace(/^refs\/heads\//, 'refs/remotes/origin/');
         // As actions/checkout does: fetch just `ref` at `fetch-depth` (default 1; 0 = full
         // history of every branch), never a free local clone that would hide a shallow-history
         // dependency (the DIFF_UNCOMPUTABLE failure on real GitHub).

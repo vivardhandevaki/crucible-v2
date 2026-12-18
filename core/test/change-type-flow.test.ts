@@ -14,7 +14,7 @@ import { parseState } from '../src/state/state.js';
 import { propose } from '../src/commands/propose.js';
 import { approve } from '../src/commands/approve.js';
 import { implement } from '../src/commands/implement.js';
-import { verify, type DiffFacts } from '../src/commands/verify.js';
+import { verify } from '../src/commands/verify.js';
 
 // P2-07 acceptance: the REFACTOR change type flows end-to-end on the regression
 // suite ALONE (no spec delta, no new oracles), a refactor that smuggles in a spec
@@ -145,10 +145,6 @@ function fakeScaffold(root: string): (change: string, schema: string) => Promise
   };
 }
 
-function diffFacts(): DiffFacts {
-  return { touchedPaths: ['src/greeting.ts'], diffLines: 12 };
-}
-
 async function doProposeRefactor(files: Record<string, string>, type?: 'refactor' | 'feature') {
   return propose(
     {
@@ -212,10 +208,10 @@ describe('refactor change type — end to end on the regression suite alone', ()
     );
     expect(implemented.report.verdict).toBe('pass');
 
-    // Standalone authority verify with enforcement config + diff facts.
+    // Standalone authority verify with enforcement config.
     const report = await verify(
       { root: scratch, change: CHANGE, config: loadEnforcementConfig(scratch) },
-      { resolve: resolveAllFound, run: runAllPass, diffFacts },
+      { resolve: resolveAllFound, run: runAllPass },
     );
     expect(report.verdict).toBe('pass');
     // No current-change oracles; the regression check carries correctness.
@@ -254,7 +250,7 @@ describe('refactor conformance — fail closed (exit 3)', () => {
     const err = await captureThrow(() =>
       verify(
         { root: scratch, change: CHANGE, config: loadEnforcementConfig(scratch) },
-        { resolve: resolveAllFound, run: runAllPass, diffFacts },
+        { resolve: resolveAllFound, run: runAllPass },
       ),
     );
     expect(isCrucibleError(err) && err.exit).toBe(3);
