@@ -154,6 +154,8 @@ describe('archive — happy path (archiving registers bindings)', () => {
       join('openspec', 'changes', 'archive', '2026-07-25-add-greeting'),
     );
     expect(existsSync(join(scratch, result.archivedRel, 'oracles.md'))).toBe(true);
+    // U18: the date is the UTC calendar date; the confirmation says so.
+    expect(result.render).toContain('UTC');
 
     // P4R-07: this is an opaque, schema-complete move, not a reconstructed
     // bundle. The custom intent artifact and unknown bytes survive untouched.

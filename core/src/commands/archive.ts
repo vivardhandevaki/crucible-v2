@@ -197,7 +197,7 @@ export async function archive(options: ArchiveOptions, deps: ArchiveDeps): Promi
 
   return {
     archivedRel,
-    render: `Archived ${change} → ${archivedRel}. Its bound oracle tests remain permanent regression input.`,
+    render: `Archived ${change} → ${archivedRel} (the directory date is the UTC date, not local time). Its bound oracle tests remain permanent regression input.`,
   };
 }
 

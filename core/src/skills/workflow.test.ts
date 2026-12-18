@@ -51,4 +51,12 @@ describe('P4R-02 generated active-session workflow', () => {
       expect(code).toBeGreaterThan(green);
     }
   });
+
+  it('the archive skill says the archive directory date is UTC (U18)', () => {
+    const workflow = renderWorkflow();
+    for (const body of [workflow.codex['crucible-archive'], workflow.claude['crucible-archive']]) {
+      expect(body).toContain('UTC');
+      expect(body).toContain('<YYYY-MM-DD>-<change>');
+    }
+  });
 });

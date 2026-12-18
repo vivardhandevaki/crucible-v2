@@ -476,28 +476,11 @@ describe('approve — staleness gate (charter §Editing Artifacts; P2-05)', () =
     expect(err.exit).toBe(2);
     expect(err.code).toBe('BUNDLE_STALE');
     expect(err.message).toContain('design.md');
-    // The teaching hint names both escape hatches.
+    // U12: the only way out is regenerating via propose. The reset `approve`
+    // CLI has no consistency override, so the hint must not suggest one.
     expect(err.hint).toContain(`.crucible/bin/crucible propose ${CHANGE}`);
-    expect(err.hint).toContain('--confirm-consistency');
+    expect(err.hint).not.toContain('--confirm-consistency');
     expect(existsSync(approvalPath(scratch))).toBe(false);
-  });
-
-  it('--confirm-consistency proceeds and re-stamps the ledger to current bytes', async () => {
-    stampToy(scratch);
-    writeFileSync(designPath(scratch), readFileSync(designPath(scratch), 'utf8') + '\nedited\n');
-    const result = await approve(
-      { root: scratch, change: CHANGE, yes: true, confirmConsistency: true },
-      deps(),
-    );
-    expect(result.approved).toBe(true);
-    // The ledger now reflects the edited bytes — a re-check would be clean.
-    const gen = readGenerationIfPresent(generationPath(scratch))!;
-    const design = gen.artifacts.find((a) => a.path === 'design.md')!;
-    // Re-stamped at the frozen approve clock, not the original generation clock.
-    expect(gen.generated_at).toBe('2026-07-23T00:00:00Z');
-    // And the recorded hash matches the current (edited) design.md.
-    const fresh = stampGeneration(changeDir(scratch), CHANGE, ['design.md'], 'x');
-    expect(design.hash).toBe(fresh.artifacts[0]!.hash);
   });
 
   it('a leaf-only edit (oracles.md) is not stale — approve proceeds normally', async () => {
@@ -512,20 +495,6 @@ describe('approve — staleness gate (charter §Editing Artifacts; P2-05)', () =
     // The toy fixture has no generation.yaml; approve seals it as before.
     const result = await approve({ root: scratch, change: CHANGE, yes: true }, deps());
     expect(result.approved).toBe(true);
-  });
-
-  it('a declined confirm under staleness re-stamps nothing (no writes)', async () => {
-    stampToy(scratch);
-    const before = readFileSync(generationPath(scratch), 'utf8');
-    writeFileSync(designPath(scratch), readFileSync(designPath(scratch), 'utf8') + '\nedited\n');
-    const result = await approve(
-      { root: scratch, change: CHANGE, yes: false, confirmConsistency: true },
-      deps({ confirm: () => Promise.resolve(false) }),
-    );
-    expect(result.approved).toBe(false);
-    expect(existsSync(approvalPath(scratch))).toBe(false);
-    // The ledger was NOT re-stamped — the decline wrote nothing.
-    expect(readFileSync(generationPath(scratch), 'utf8')).toBe(before);
   });
 });
 
