@@ -14,6 +14,54 @@ import { findElements, parseXml, textOf, type XmlElement } from './xml.js';
 const ROOT_PREFIX = 'CRUCIBLE_TEST_SOURCE_ROOT=';
 
 export function mavenTestSourceRoots(cwd: string, mvnBin = 'mvn'): string[] {
+  const effectivePom = queryEffectivePom(cwd, mvnBin, 'cannot ground target files');
+  return parseMavenTestSourceRoots(cwd, effectivePom);
+}
+
+/** Return Maven's evaluated test/main output directories in test-runtime order. */
+export function mavenTestOutputDirectories(cwd: string, mvnBin = 'mvn'): string[] {
+  const effectivePom = queryEffectivePom(cwd, mvnBin, 'cannot derive test output directories');
+  return parseMavenTestOutputDirectories(cwd, effectivePom);
+}
+
+/** Configured Java test source roots from an effective-pom document. */
+export function parseMavenTestSourceRoots(cwd: string, effectivePomXml: string): string[] {
+  const root = parseEffectivePom(effectivePomXml);
+  // Effective Maven models carry the primary configured root here. Build-
+  // helper's add-test-source inputs remain under <sources><source>; include
+  // them too so non-conventional roots are not silently ignored.
+  const roots = findElements(root, 'testSourceDirectory').map((el) => textOf(el).trim());
+  for (const execution of findElements(root, 'execution')) {
+    const goals = findElements(execution, 'goal').map((el) => textOf(el).trim());
+    if (!goals.includes('add-test-source')) continue;
+    roots.push(...findElements(execution, 'source').map((el) => textOf(el).trim()));
+  }
+  return normalizeRoots(cwd, roots);
+}
+
+/** Test then main output directories from an effective-pom document. */
+export function parseMavenTestOutputDirectories(cwd: string, effectivePomXml: string): string[] {
+  const root = parseEffectivePom(effectivePomXml);
+  const build = directElements(root, 'build');
+  if (build.length !== 1) {
+    throw new WireError('Maven effective model must contain exactly one project build section');
+  }
+  return [
+    resolve(cwd, requiredDirectText(build[0]!, 'testOutputDirectory')),
+    resolve(cwd, requiredDirectText(build[0]!, 'outputDirectory')),
+  ];
+}
+
+function parseEffectivePom(xml: string): XmlElement {
+  try {
+    return parseXml(xml);
+  } catch (error) {
+    throw new WireError(`could not parse Maven's effective model: ${messageOf(error)}`);
+  }
+}
+
+/** Run `help:effective-pom` on its own and return the document (standalone queries only). */
+function queryEffectivePom(cwd: string, mvnBin: string, purpose: string): string {
   const scratch = mkdtempSync(join(tmpdir(), 'crucible-maven-model-'));
   const effectivePom = join(scratch, 'effective-pom.xml');
   try {
@@ -25,61 +73,10 @@ export function mavenTestSourceRoots(cwd: string, mvnBin = 'mvn'): string[] {
     if (proc.error) throw new WireError(`could not spawn \`${mvnBin}\`: ${proc.error.message}`);
     if (proc.status !== 0) {
       throw new WireError(
-        `\`mvn help:effective-pom\` failed (exit ${String(proc.status)}); cannot ground target files`,
+        `\`mvn help:effective-pom\` failed (exit ${String(proc.status)}); ${purpose}`,
       );
     }
-    let root;
-    try {
-      root = parseXml(readFileSync(effectivePom, 'utf8'));
-    } catch (error) {
-      throw new WireError(`could not parse Maven's effective model: ${messageOf(error)}`);
-    }
-
-    // Effective Maven models carry the primary configured root here. Build-
-    // helper's add-test-source inputs remain under <sources><source>; include
-    // them too so non-conventional roots are not silently ignored.
-    const roots = findElements(root, 'testSourceDirectory').map((el) => textOf(el).trim());
-    for (const execution of findElements(root, 'execution')) {
-      const goals = findElements(execution, 'goal').map((el) => textOf(el).trim());
-      if (!goals.includes('add-test-source')) continue;
-      roots.push(...findElements(execution, 'source').map((el) => textOf(el).trim()));
-    }
-    return normalizeRoots(cwd, roots);
-  } finally {
-    rmSync(scratch, { recursive: true, force: true });
-  }
-}
-
-/** Return Maven's evaluated test/main output directories in test-runtime order. */
-export function mavenTestOutputDirectories(cwd: string, mvnBin = 'mvn'): string[] {
-  const scratch = mkdtempSync(join(tmpdir(), 'crucible-maven-output-model-'));
-  const effectivePom = join(scratch, 'effective-pom.xml');
-  try {
-    const proc = spawnSync(
-      mvnBin,
-      ['-q', 'help:effective-pom', `-Doutput=${effectivePom}`, '-Dverbose=false'],
-      { cwd, encoding: 'utf8' },
-    );
-    if (proc.error) throw new WireError(`could not spawn \`${mvnBin}\`: ${proc.error.message}`);
-    if (proc.status !== 0) {
-      throw new WireError(
-        `\`mvn help:effective-pom\` failed (exit ${String(proc.status)}); cannot derive test output directories`,
-      );
-    }
-    let root: XmlElement;
-    try {
-      root = parseXml(readFileSync(effectivePom, 'utf8'));
-    } catch (error) {
-      throw new WireError(`could not parse Maven's effective model: ${messageOf(error)}`);
-    }
-    const build = directElements(root, 'build');
-    if (build.length !== 1) {
-      throw new WireError('Maven effective model must contain exactly one project build section');
-    }
-    return [
-      resolve(cwd, requiredDirectText(build[0]!, 'testOutputDirectory')),
-      resolve(cwd, requiredDirectText(build[0]!, 'outputDirectory')),
-    ];
+    return readFileSync(effectivePom, 'utf8');
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }

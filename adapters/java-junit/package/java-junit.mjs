@@ -3,8 +3,8 @@
 // src/cli.ts
 import { spawnSync as spawnSync6 } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync as existsSync4, mkdtempSync as mkdtempSync3, readFileSync as readFileSync5, rmSync as rmSync4, writeFileSync as writeFileSync3 } from "node:fs";
-import { tmpdir as tmpdir3 } from "node:os";
+import { existsSync as existsSync4, mkdtempSync as mkdtempSync4, readFileSync as readFileSync6, rmSync as rmSync5, writeFileSync as writeFileSync3 } from "node:fs";
+import { tmpdir as tmpdir4 } from "node:os";
 import { dirname, join as join7 } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -474,36 +474,17 @@ function parseGradleTestClasspath(raw) {
 function assembleTestClasspath(outputDirectories, dependencies) {
   return dedupeEntries([...outputDirectories, ...dependencies], "test");
 }
-function mavenDependencyClasspath(opts) {
-  const scratch = mkdtempSync(join2(tmpdir(), "crucible-maven-classpath-"));
-  const output = join2(scratch, "classpath.txt");
-  const mvnBin = opts.mvnBin ?? "mvn";
-  try {
-    const proc = spawnSync(
-      mvnBin,
-      ["-q", MAVEN_DEPENDENCY_PLUGIN, "-DincludeScope=test", `-Dmdep.outputFile=${output}`],
-      { cwd: opts.cwd, encoding: "utf8", maxBuffer: MAX_BUFFER2 }
-    );
-    if (proc.error) throw new WireError(`could not spawn \`${mvnBin}\`: ${proc.error.message}`);
-    if (proc.status !== 0) {
-      throw new WireError(
-        `\`${mvnBin} ${MAVEN_DEPENDENCY_PLUGIN}\` failed (exit ${String(proc.status)}); cannot resolve test classpath:
-${tail(proc.stdout, proc.stderr)}`
-      );
-    }
-    if (!existsSync2(output)) {
-      throw new WireError("Maven did not write its requested test classpath output file");
-    }
-    const entries = parseMavenDependencyClasspath(readFileSync2(output, "utf8"));
-    for (const entry of entries) {
-      if (!existsSync2(entry)) {
-        throw new WireError(`Maven reported a test dependency that does not exist: ${entry}`);
-      }
-    }
-    return entries;
-  } finally {
-    rmSync2(scratch, { recursive: true, force: true });
+function readMavenDependencyClasspath(output) {
+  if (!existsSync2(output)) {
+    throw new WireError("Maven did not write its requested test classpath output file");
   }
+  const entries = parseMavenDependencyClasspath(readFileSync2(output, "utf8"));
+  for (const entry of entries) {
+    if (!existsSync2(entry)) {
+      throw new WireError(`Maven reported a test dependency that does not exist: ${entry}`);
+    }
+  }
+  return entries;
 }
 function gradleTestClasspath(opts) {
   const scratch = mkdtempSync(join2(tmpdir(), "crucible-gradle-classpath-"));
@@ -754,69 +735,32 @@ import { mkdtempSync as mkdtempSync2, readFileSync as readFileSync4, rmSync as r
 import { tmpdir as tmpdir2 } from "node:os";
 import { join as join4, resolve as resolve2 } from "node:path";
 var ROOT_PREFIX = "CRUCIBLE_TEST_SOURCE_ROOT=";
-function mavenTestSourceRoots(cwd, mvnBin = "mvn") {
-  const scratch = mkdtempSync2(join4(tmpdir2(), "crucible-maven-model-"));
-  const effectivePom = join4(scratch, "effective-pom.xml");
-  try {
-    const proc = spawnSync3(
-      mvnBin,
-      ["-q", "help:effective-pom", `-Doutput=${effectivePom}`, "-Dverbose=false"],
-      { cwd, encoding: "utf8" }
-    );
-    if (proc.error) throw new WireError(`could not spawn \`${mvnBin}\`: ${proc.error.message}`);
-    if (proc.status !== 0) {
-      throw new WireError(
-        `\`mvn help:effective-pom\` failed (exit ${String(proc.status)}); cannot ground target files`
-      );
-    }
-    let root;
-    try {
-      root = parseXml(readFileSync4(effectivePom, "utf8"));
-    } catch (error) {
-      throw new WireError(`could not parse Maven's effective model: ${messageOf3(error)}`);
-    }
-    const roots = findElements(root, "testSourceDirectory").map((el) => textOf(el).trim());
-    for (const execution of findElements(root, "execution")) {
-      const goals = findElements(execution, "goal").map((el) => textOf(el).trim());
-      if (!goals.includes("add-test-source")) continue;
-      roots.push(...findElements(execution, "source").map((el) => textOf(el).trim()));
-    }
-    return normalizeRoots(cwd, roots);
-  } finally {
-    rmSync3(scratch, { recursive: true, force: true });
+function parseMavenTestSourceRoots(cwd, effectivePomXml) {
+  const root = parseEffectivePom(effectivePomXml);
+  const roots = findElements(root, "testSourceDirectory").map((el) => textOf(el).trim());
+  for (const execution of findElements(root, "execution")) {
+    const goals = findElements(execution, "goal").map((el) => textOf(el).trim());
+    if (!goals.includes("add-test-source")) continue;
+    roots.push(...findElements(execution, "source").map((el) => textOf(el).trim()));
   }
+  return normalizeRoots(cwd, roots);
 }
-function mavenTestOutputDirectories(cwd, mvnBin = "mvn") {
-  const scratch = mkdtempSync2(join4(tmpdir2(), "crucible-maven-output-model-"));
-  const effectivePom = join4(scratch, "effective-pom.xml");
+function parseMavenTestOutputDirectories(cwd, effectivePomXml) {
+  const root = parseEffectivePom(effectivePomXml);
+  const build = directElements(root, "build");
+  if (build.length !== 1) {
+    throw new WireError("Maven effective model must contain exactly one project build section");
+  }
+  return [
+    resolve2(cwd, requiredDirectText(build[0], "testOutputDirectory")),
+    resolve2(cwd, requiredDirectText(build[0], "outputDirectory"))
+  ];
+}
+function parseEffectivePom(xml) {
   try {
-    const proc = spawnSync3(
-      mvnBin,
-      ["-q", "help:effective-pom", `-Doutput=${effectivePom}`, "-Dverbose=false"],
-      { cwd, encoding: "utf8" }
-    );
-    if (proc.error) throw new WireError(`could not spawn \`${mvnBin}\`: ${proc.error.message}`);
-    if (proc.status !== 0) {
-      throw new WireError(
-        `\`mvn help:effective-pom\` failed (exit ${String(proc.status)}); cannot derive test output directories`
-      );
-    }
-    let root;
-    try {
-      root = parseXml(readFileSync4(effectivePom, "utf8"));
-    } catch (error) {
-      throw new WireError(`could not parse Maven's effective model: ${messageOf3(error)}`);
-    }
-    const build = directElements(root, "build");
-    if (build.length !== 1) {
-      throw new WireError("Maven effective model must contain exactly one project build section");
-    }
-    return [
-      resolve2(cwd, requiredDirectText(build[0], "testOutputDirectory")),
-      resolve2(cwd, requiredDirectText(build[0], "outputDirectory"))
-    ];
-  } finally {
-    rmSync3(scratch, { recursive: true, force: true });
+    return parseXml(xml);
+  } catch (error) {
+    throw new WireError(`could not parse Maven's effective model: ${messageOf3(error)}`);
   }
 }
 function gradleTestSourceRoots(cwd, gradleBin = "gradle") {
@@ -945,6 +889,8 @@ function buildTestArgs(targets) {
 
 // src/maven.ts
 import { spawnSync as spawnSync5 } from "node:child_process";
+import { mkdtempSync as mkdtempSync3, readFileSync as readFileSync5, rmSync as rmSync4 } from "node:fs";
+import { tmpdir as tmpdir3 } from "node:os";
 import { join as join6 } from "node:path";
 function runMaven(opts) {
   if (opts.targets.length === 0) return [];
@@ -971,21 +917,10 @@ function runMaven(opts) {
 }
 function resolveMaven(opts) {
   if (opts.targets.length === 0) return [];
-  const proc = spawnSync5(opts.mvnBin ?? "mvn", ["-q", "test-compile"], {
-    cwd: opts.cwd,
-    encoding: "utf8",
-    maxBuffer: MAX_BUFFER
-  });
-  if (proc.error) throw new WireError(`could not spawn \`mvn\`: ${proc.error.message}`);
-  if (proc.status !== 0) {
-    throw new WireError(
-      `\`mvn test-compile\` failed (exit ${String(proc.status)}); cannot resolve targets:
-${logTail(proc.stdout, proc.stderr)}`
-    );
-  }
+  const model = queryMavenResolveModel(opts.cwd, opts.mvnBin ?? "mvn");
   const classpath = assembleTestClasspath(
-    mavenTestOutputDirectories(opts.cwd, opts.mvnBin),
-    mavenDependencyClasspath({ cwd: opts.cwd, ...opts.mvnBin ? { mvnBin: opts.mvnBin } : {} })
+    parseMavenTestOutputDirectories(opts.cwd, model.effectivePom),
+    model.dependencyClasspath
   );
   const classified = invokeResolve({
     jarPath: opts.jarPath,
@@ -993,7 +928,7 @@ ${logTail(proc.stdout, proc.stderr)}`
     targets: opts.targets,
     ...opts.javaBin !== void 0 ? { javaBin: opts.javaBin } : {}
   });
-  const sourceRoots = mavenTestSourceRoots(opts.cwd, opts.mvnBin);
+  const sourceRoots = parseMavenTestSourceRoots(opts.cwd, model.effectivePom);
   return classified.map((r) => {
     if (r.classification !== "found") return { target: r.target, status: "missing" };
     const className = r.className ?? splitTarget(r.target).className;
@@ -1003,6 +938,40 @@ ${logTail(proc.stdout, proc.stderr)}`
     }
     return { target: r.target, status: "found", targetFile };
   });
+}
+function queryMavenResolveModel(cwd, mvnBin) {
+  const scratch = mkdtempSync3(join6(tmpdir3(), "crucible-maven-resolve-"));
+  const effectivePom = join6(scratch, "effective-pom.xml");
+  const classpath = join6(scratch, "classpath.txt");
+  try {
+    const proc = spawnSync5(
+      mvnBin,
+      [
+        "-q",
+        "test-compile",
+        "help:effective-pom",
+        MAVEN_DEPENDENCY_PLUGIN,
+        `-Doutput=${effectivePom}`,
+        "-Dverbose=false",
+        "-DincludeScope=test",
+        `-Dmdep.outputFile=${classpath}`
+      ],
+      { cwd, encoding: "utf8", maxBuffer: MAX_BUFFER }
+    );
+    if (proc.error) throw new WireError(`could not spawn \`mvn\`: ${proc.error.message}`);
+    if (proc.status !== 0) {
+      throw new WireError(
+        `\`mvn test-compile\` failed (exit ${String(proc.status)}); cannot resolve targets:
+${logTail(proc.stdout, proc.stderr)}`
+      );
+    }
+    return {
+      effectivePom: readFileSync5(effectivePom, "utf8"),
+      dependencyClasspath: readMavenDependencyClasspath(classpath)
+    };
+  } finally {
+    rmSync4(scratch, { recursive: true, force: true });
+  }
 }
 function buildSelector(targets) {
   const byClass = /* @__PURE__ */ new Map();
@@ -1035,13 +1004,13 @@ function materializeHelperJar() {
   if (actual !== CRUCIBLE_EMBEDDED_HELPER_SHA256) {
     throw new WireError("embedded resolve-helper jar failed its sha256 self-check");
   }
-  const scratch = mkdtempSync3(join7(tmpdir3(), "crucible-java-junit-"));
+  const scratch = mkdtempSync4(join7(tmpdir4(), "crucible-java-junit-"));
   const path = join7(scratch, "resolve-helper.jar");
   writeFileSync3(path, bytes, { mode: 384 });
   return {
     path,
     cleanup() {
-      rmSync4(scratch, { recursive: true, force: true });
+      rmSync5(scratch, { recursive: true, force: true });
     }
   };
 }
@@ -1055,7 +1024,7 @@ function parseVerb(argv) {
 }
 function readStdin() {
   try {
-    return readFileSync5(0, "utf8");
+    return readFileSync6(0, "utf8");
   } catch (err) {
     throw new WireError(`could not read stdin: ${err.message}`);
   }
