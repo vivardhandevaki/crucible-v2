@@ -857,8 +857,10 @@ Start from:
   test).
 
 Rebuilding with `npm run build && npm run package` rewrites
-`adapters/java-junit/package/java-junit.mjs` with a non-reproducible jar (U11).
-Run `git checkout` on it before every commit.
+`adapters/java-junit/package/java-junit.mjs` with a non-reproducible jar (U11) when
+run under a JDK other than 17. Fixed 2026-12-18: under JDK 17 the rebuild is
+byte-identical, so the tree stays clean; under any other JDK, run `git checkout`
+on it before every commit.
 
 Status: done 2026-12-10 — implemented as specified:
 `verify`/`ci verify`/`archive` compute no tier, routing, diff cap, or

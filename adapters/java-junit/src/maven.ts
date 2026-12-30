@@ -17,6 +17,8 @@
 // flaky aggregate exit code; results are emitted in the caller's input order.
 
 import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import {
@@ -29,10 +31,14 @@ import {
   type ResolveResult,
   type RunResult,
 } from './reports.js';
-import { assembleTestClasspath, mavenDependencyClasspath } from './test-classpath.js';
+import {
+  assembleTestClasspath,
+  MAVEN_DEPENDENCY_PLUGIN,
+  readMavenDependencyClasspath,
+} from './test-classpath.js';
 import { invokeResolve } from './resolve.js';
 import { groundTargetFile } from './source-file.js';
-import { mavenTestOutputDirectories, mavenTestSourceRoots } from './source-roots.js';
+import { parseMavenTestOutputDirectories, parseMavenTestSourceRoots } from './source-roots.js';
 import { splitTarget, WireError } from './wire.js';
 
 export type { ResolveResult, RunResult } from './reports.js';
@@ -93,21 +99,13 @@ export function resolveMaven(opts: MavenResolveOptions): ResolveResult[] {
   // Compile only (never `test`): resolve is discovery, it must not execute a test
   // body (the P3-03 canary guarantee). A compile failure is fail-closed: without
   // classes we cannot honestly classify, so we refuse rather than guess missing.
-  const proc = spawnSync(opts.mvnBin ?? 'mvn', ['-q', 'test-compile'], {
-    cwd: opts.cwd,
-    encoding: 'utf8',
-    maxBuffer: MAX_BUFFER,
-  });
-  if (proc.error) throw new WireError(`could not spawn \`mvn\`: ${proc.error.message}`);
-  if (proc.status !== 0) {
-    throw new WireError(
-      `\`mvn test-compile\` failed (exit ${String(proc.status)}); cannot resolve targets:\n${logTail(proc.stdout, proc.stderr)}`,
-    );
-  }
-
+  // One Maven launch answers everything (U5): compile, then the effective model
+  // (test source/output roots) and the test classpath, in that order. Maven pays
+  // its JVM start-up and project-model cost once instead of four times.
+  const model = queryMavenResolveModel(opts.cwd, opts.mvnBin ?? 'mvn');
   const classpath = assembleTestClasspath(
-    mavenTestOutputDirectories(opts.cwd, opts.mvnBin),
-    mavenDependencyClasspath({ cwd: opts.cwd, ...(opts.mvnBin ? { mvnBin: opts.mvnBin } : {}) }),
+    parseMavenTestOutputDirectories(opts.cwd, model.effectivePom),
+    model.dependencyClasspath,
   );
   const classified = invokeResolve({
     jarPath: opts.jarPath,
@@ -115,7 +113,7 @@ export function resolveMaven(opts: MavenResolveOptions): ResolveResult[] {
     targets: opts.targets,
     ...(opts.javaBin !== undefined ? { javaBin: opts.javaBin } : {}),
   });
-  const sourceRoots = mavenTestSourceRoots(opts.cwd, opts.mvnBin);
+  const sourceRoots = parseMavenTestSourceRoots(opts.cwd, model.effectivePom);
   // Fold the helper's three-way classification to the frozen wire (design §2):
   // `unsupported` (parameterized / dynamic templates) → `missing`, which fails
   // closed at propose time per the addressable-subset rule (invariant 11).
@@ -131,6 +129,50 @@ export function resolveMaven(opts: MavenResolveOptions): ResolveResult[] {
 }
 
 // ─── helpers ─────────────────────────────────────────────────────────────────
+
+interface MavenResolveModel {
+  effectivePom: string;
+  dependencyClasspath: string[];
+}
+
+/**
+ * `mvn test-compile help:effective-pom dependency:build-classpath` in a single
+ * launch. Any non-zero exit is a wire error carrying the build-log tail (so a
+ * compile error is attributable); the model is never guessed.
+ */
+function queryMavenResolveModel(cwd: string, mvnBin: string): MavenResolveModel {
+  const scratch = mkdtempSync(join(tmpdir(), 'crucible-maven-resolve-'));
+  const effectivePom = join(scratch, 'effective-pom.xml');
+  const classpath = join(scratch, 'classpath.txt');
+  try {
+    const proc = spawnSync(
+      mvnBin,
+      [
+        '-q',
+        'test-compile',
+        'help:effective-pom',
+        MAVEN_DEPENDENCY_PLUGIN,
+        `-Doutput=${effectivePom}`,
+        '-Dverbose=false',
+        '-DincludeScope=test',
+        `-Dmdep.outputFile=${classpath}`,
+      ],
+      { cwd, encoding: 'utf8', maxBuffer: MAX_BUFFER },
+    );
+    if (proc.error) throw new WireError(`could not spawn \`mvn\`: ${proc.error.message}`);
+    if (proc.status !== 0) {
+      throw new WireError(
+        `\`mvn test-compile\` failed (exit ${String(proc.status)}); cannot resolve targets:\n${logTail(proc.stdout, proc.stderr)}`,
+      );
+    }
+    return {
+      effectivePom: readFileSync(effectivePom, 'utf8'),
+      dependencyClasspath: readMavenDependencyClasspath(classpath),
+    };
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}
 
 /** Group targets by class into a Surefire `-Dtest` selector: `C#m1+m2,D#m3`. */
 function buildSelector(targets: readonly string[]): string {

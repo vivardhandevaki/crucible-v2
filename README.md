@@ -4,6 +4,10 @@ Crucible is a framework for AI-driven software development where humans approve 
 
 The framework and this repository support both OpenAI Codex and Claude Code.
 
+## Using Crucible
+
+New here? [`docs/getting-started.md`](docs/getting-started.md) takes you from a release to your first approved, verified change, including how to run the very first `crucible init`.
+
 ## Repository guide
 
 - `AGENTS.md`: canonical build constitution for every coding agent.

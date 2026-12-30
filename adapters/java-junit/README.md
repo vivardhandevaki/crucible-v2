@@ -48,6 +48,7 @@ or linkage failures abort discovery rather than becoming `missing` targets.
 - `resolve` discovers without execution against evaluated Maven/Gradle test classpaths and grounds found targets only to verified Java source files under build-tool-configured test roots.
 - `run` drives Maven Surefire or Gradle test execution and normalizes both XML dialects through the shared reports layer.
 - `npm run package` emits `package/java-junit.mjs` (wrapper + embedded helper jar) and its manifest with byte-stable content across clean builds.
+- **Reproducibility (U11).** The helper jar's bytes depend on the compiling JDK major: javac emits different class files for the same source, so the committed package is built with **JDK 17**, the version CI and the CI templates use. The helper's Maven plugins are pinned and its manifest carries no build-tool or JDK entries, so the Maven version does not change the bytes. `npm run package` warns when run under another JDK; to refresh the committed package, run it under JDK 17 and commit the result. `node scripts/package.mjs --check` rebuilds into staging and compares with the committed bytes without writing (exit 1 on drift, exit 2 on a non-17 JDK); the package test runs it on JDK 17.
 - Maven and Gradle packaged conformance suites are green, including malformed input, missing targets, skips, and compile-before-test failures.
 
 ## Building / testing

@@ -30,7 +30,10 @@ import { liveVerifyDeps } from './verify.cli.js';
 export function registerArchive(program: Command): void {
   program
     .command('archive')
-    .description('Retire an approved change into the regression set (archiving is registration)')
+    .description(
+      'Retire an approved change into the regression set (archiving is registration). ' +
+        'The archive directory is openspec/changes/archive/<YYYY-MM-DD>-<change>, dated by the UTC calendar date, not local time.',
+    )
     .argument('<change>', 'the approved change to archive (openspec/changes/<change>/)')
     .action(async (change: string) => {
       const root = process.cwd();

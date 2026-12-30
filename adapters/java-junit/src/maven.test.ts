@@ -10,7 +10,16 @@
 // break one on purpose without touching the shared fixture.
 
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -163,3 +172,39 @@ describe.skipIf(!HAS_MVN)(
     }, 300_000);
   },
 );
+
+describe.skipIf(!HAS_MVN)('resolveMaven — Maven launches (U5)', () => {
+  it('answers a resolve with ONE Maven launch (compile + model + classpath together)', () => {
+    if (!existsSync(JAR_PATH)) {
+      const helper = spawnSync('mvn', ['-q', 'package'], {
+        cwd: join(ADAPTER_ROOT, 'resolve-helper'),
+        encoding: 'utf8',
+      });
+      if (helper.status !== 0) throw new Error(helper.stderr || helper.stdout);
+    }
+    const scratch = mkdtempSync(join(tmpdir(), 'crucible-mvn-count-'));
+    try {
+      const log = join(scratch, 'calls.log');
+      const shim = join(scratch, 'mvn-count.sh');
+      writeFileSync(shim, `#!/bin/sh\necho "$*" >> '${log}'\nexec mvn "$@"\n`, 'utf8');
+      chmodSync(shim, 0o755);
+
+      const results = resolveMaven({ cwd: happy, targets: [ADD], jarPath: JAR_PATH, mvnBin: shim });
+
+      expect(results).toEqual([
+        {
+          target: ADD,
+          status: 'found',
+          targetFile: 'src/test/java/com/crucible/conformance/CalculatorTest.java',
+        },
+      ]);
+      const calls = readFileSync(log, 'utf8').trim().split('\n');
+      expect(calls).toHaveLength(1);
+      for (const goal of ['test-compile', 'help:effective-pom', 'build-classpath']) {
+        expect(calls[0]).toContain(goal);
+      }
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
+  }, 300_000);
+});

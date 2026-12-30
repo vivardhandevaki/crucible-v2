@@ -147,14 +147,6 @@ export interface ApproveOptions {
   /** Require the installed schema-complete P4R approval boundary. */
   requireSchema?: boolean;
   /**
-   * `--confirm-consistency`: proceed past a staleness refusal (charter §Editing
-   * Artifacts). When an upstream artifact was hand-edited after a downstream one
-   * was generated, approve refuses by default; this flag asserts the human has
-   * checked the edits are coherent, re-stamping the generation ledger to the
-   * current bytes and sealing. The alternative is `crucible propose --revise`.
-   */
-  confirmConsistency?: boolean;
-  /**
    * Enforcement config the tier is computed against (risk globs + diff caps).
    * Supplied with `deps.diffFacts` to enable tier recomputation (design §8);
    * omitted → no tier, and the critical ack regime is off.
@@ -280,26 +272,22 @@ export async function approve(options: ApproveOptions, deps: ApproveDeps): Promi
   }
 
   // Staleness gate (charter §Editing Artifacts / invariant 5): an UPSTREAM
-  // hand-edit after a DOWNSTREAM generation may leave the downstream stale —
-  // refuse until `--revise` regenerates or the human asserts consistency. No
-  // ledger (P1-era / hand-authored) → nothing to check; the seal is the hard guard.
+  // hand-edit after a DOWNSTREAM generation may leave the downstream stale, so
+  // approve refuses and the only way forward is regenerating through `propose`.
+  // There is deliberately no consistency override (U12: the reset CLI never had
+  // one). No ledger (P1-era / hand-authored) → nothing to check; the seal is the
+  // hard guard.
   const generationPath = join(changeDir, 'generation.yaml');
   const generation = readGenerationIfPresent(generationPath);
-  let restampLedger = false;
   if (generation !== undefined) {
     const staleness = checkStaleness(changeDir, generation);
     if (staleness.stale) {
-      if (options.confirmConsistency !== true) {
-        const leaf = staleness.downstream[staleness.downstream.length - 1] ?? '(downstream)';
-        throw preconditionError(
-          'BUNDLE_STALE',
-          `Cannot approve ${change}: ${staleness.editedPath} was edited after ${leaf} was generated — the downstream artifacts may be stale.`,
-          `Regenerate coherently with \`.crucible/bin/crucible propose ${change}\`, or re-run \`.crucible/bin/crucible approve ${change} --approved-by <your-email> --confirm-consistency\` if you have checked the edits are consistent.`,
-        );
-      }
-      // The human asserts consistency: defer the re-stamp to the seal step so a
-      // declined confirm writes nothing.
-      restampLedger = true;
+      const leaf = staleness.downstream[staleness.downstream.length - 1] ?? '(downstream)';
+      throw preconditionError(
+        'BUNDLE_STALE',
+        `Cannot approve ${change}: ${staleness.editedPath} was edited after ${leaf} was generated — the downstream artifacts may be stale.`,
+        `Regenerate coherently with \`.crucible/bin/crucible propose ${change}\`, then re-run \`.crucible/bin/crucible approve ${change} --approved-by <your-email>\`.`,
+      );
     }
   }
 
@@ -355,14 +343,14 @@ export async function approve(options: ApproveOptions, deps: ApproveDeps): Promi
 
   // ── The seal, factored so both the --yes fast path and the interactive path
   // end here. `acks` is present only on a critical seal; the ledger re-stamps on
-  // an asserted-consistency edit OR an in-gate regeneration (both stamping points).
+  // an in-gate regeneration.
   const acked = new Map<string, string>();
   let regenerated = false;
   const oraclesPath = join(changeDir, 'oracles.md');
   const statePath = join(changeDir, 'state.yaml');
 
   const doSeal = async (): Promise<ApproveResult> => {
-    if (restampLedger || regenerated) {
+    if (regenerated) {
       const restamped = stampGeneration(changeDir, change, dependencyOrder(changeDir), deps.now());
       writeFileSync(generationPath, serializeGeneration(restamped), 'utf8');
     }

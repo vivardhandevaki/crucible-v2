@@ -28,6 +28,12 @@
     <maven.compiler.release>17</maven.compiler.release>
     <junit.version>5.11.4</junit.version>
     <shade.version>3.6.0</shade.version>
+    <!-- Every plugin that touches the jar bytes is pinned (U11): Maven's built-in
+         default bindings change between Maven releases and would alter the jar. -->
+    <clean.plugin.version>3.4.0</clean.plugin.version>
+    <resources.plugin.version>3.3.1</resources.plugin.version>
+    <compiler.plugin.version>3.13.0</compiler.plugin.version>
+    <jar.plugin.version>3.4.2</jar.plugin.version>
   </properties>
 
   <dependencies>
@@ -59,6 +65,42 @@
   <build>
     <finalName>resolve-helper</finalName>
     <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-clean-plugin</artifactId>
+        <version>${clean.plugin.version}</version>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-resources-plugin</artifactId>
+        <version>${resources.plugin.version}</version>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-compiler-plugin</artifactId>
+        <version>${compiler.plugin.version}</version>
+        <configuration>
+          <!-- No debug tables: their layout differs between javac majors. -->
+          <debug>false</debug>
+          <compilerArgs>
+            <arg>-g:none</arg>
+          </compilerArgs>
+        </configuration>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-jar-plugin</artifactId>
+        <version>${jar.plugin.version}</version>
+        <configuration>
+          <archive>
+            <!-- Drop Created-By / Build-Jdk-Spec: they name the build tool and JDK. -->
+            <addMavenDescriptor>false</addMavenDescriptor>
+            <manifest>
+              <addDefaultEntries>false</addDefaultEntries>
+            </manifest>
+          </archive>
+        </configuration>
+      </plugin>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-shade-plugin</artifactId>
