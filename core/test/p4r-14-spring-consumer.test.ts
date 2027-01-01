@@ -66,6 +66,7 @@ const SECOND_TARGET = 'com.crucible.hello.NamedGreetingTest#greetsByNameFromSpri
 const UNIT_COMMAND = 'mvn test';
 const FAKE_EVENT_SHA = 'f'.repeat(40);
 const JVM_TIMEOUT = 900_000;
+const GUIDE = '.crucible/context/propose.md';
 
 let scratch: string;
 let env: NodeJS.ProcessEnv;
@@ -596,6 +597,16 @@ describe('P4R-14 disposable Spring Boot/JUnit consumer lifecycle (release blocke
       expect(scaffold.artifacts.map((artifact) => artifact.path)).toContain(
         `openspec/changes/${FIRST}/decisions.md`,
       );
+      // Issue #88: every surface names the installed writing guide.
+      for (const text of [
+        ok(await crucible(repo, 'propose', FIRST), 'propose text').stdout,
+        ok(await crucible(repo, '--json', 'propose', FIRST), 'propose json').stdout,
+        agents,
+        read(repo, '.agents/skills/crucible-propose/SKILL.md'),
+        read(repo, '.claude/commands/crucible-propose.md'),
+      ]) {
+        expect(text).toContain(GUIDE);
+      }
       authorFirstProposal(repo, scaffold);
 
       const proposed = json<{ phase: string; approvalCandidates: string[] }>(
@@ -861,6 +872,49 @@ describe('P4R-14 disposable Spring Boot/JUnit consumer lifecycle (release blocke
       expect(run.status).not.toBe(0);
       expect(run.stdout).not.toMatch(/"verdict":\s*"pass"/);
       expect(run.stdout + run.stderr).toMatch(/mvn/);
+    },
+  );
+
+  it(
+    "the installed guide's Java example passes propose as written and its tests fail for the missing behavior (#88)",
+    { timeout: JVM_TIMEOUT },
+    async () => {
+      const repo = copy(checkpoint.approved, 'guide-example');
+      const change = 'shipping-fee';
+      const dir = join('openspec/changes', change);
+      for (const name of ['proposal.md', 'design.md', 'decisions.md']) {
+        put(repo, join(dir, name), read(repo, join('openspec/changes', FIRST, name)));
+      }
+      put(repo, join(dir, '.openspec.yaml'), 'schema: crucible\n');
+      // Each example block follows a line that names its file.
+      const files = [
+        ...read(repo, GUIDE).matchAll(/^`([^`\n]+)`:\n\n(`{3,})\w*\n([\s\S]*?)\n\2$/gm),
+      ].map(([, path, , text]) => [path!.replace('<change>', change), text! + '\n'] as const);
+      expect(files.map(([path]) => path.split('/').at(-1))).toEqual([
+        'spec.md',
+        'oracles.md',
+        'ShippingFeeTest.java',
+        'ShippingFee.java',
+      ]);
+      for (const [path, text] of files) put(repo, path, text);
+      expect(json(ok(await crucible(repo, '--json', 'propose', change), 'example'))).toMatchObject({
+        phase: 'ready-for-approval',
+      });
+
+      const tests = spawnSync('mvn', ['-q', 'test', '-Dtest=ShippingFeeTest'], {
+        cwd: repo,
+        env,
+        encoding: 'utf8',
+      });
+      expect(tests.status).not.toBe(0);
+      expect(tests.stdout).toMatch(/Tests run: 3, Failures: 1, Errors: 2/);
+
+      // Without the placeholder the test does not compile, and propose says what to add.
+      rmSync(join(repo, files[3]![0]));
+      const missing = await crucible(repo, 'propose', change);
+      expect(missing.status).toBe(3);
+      expect(missing.stderr).toContain('ShippingFee');
+      expect(missing.stderr).toMatch(/hint: .*placeholder/);
     },
   );
 
