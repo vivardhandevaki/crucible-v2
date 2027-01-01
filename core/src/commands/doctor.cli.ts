@@ -76,6 +76,9 @@ export function registerDoctor(program: Command): void {
         process.stdout.write(JSON.stringify(report) + '\n');
       } else {
         process.stdout.write(renderReport(report));
+        if (report.buildCommand !== undefined) {
+          process.stdout.write(`Build command: ${report.buildCommand}\n`);
+        }
       }
 
       // Exit 1 iff a drift finding was left unresolved (not fixed). Offers/advice

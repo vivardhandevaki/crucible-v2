@@ -32,7 +32,15 @@ export interface DetectDeps {
 /** Maven wins a pom.xml + build.gradle tie — a deterministic pick (invariant 12). */
 export function detectBuildTool(fileExists: DetectDeps['fileExists']): BuildTool | undefined {
   if (fileExists('pom.xml')) return 'maven';
-  if (fileExists('build.gradle') || fileExists('build.gradle.kts')) return 'gradle';
+  // A project split into modules often has only a settings file at its root.
+  for (const file of [
+    'build.gradle',
+    'build.gradle.kts',
+    'settings.gradle',
+    'settings.gradle.kts',
+  ]) {
+    if (fileExists(file)) return 'gradle';
+  }
   return undefined;
 }
 
@@ -41,7 +49,8 @@ export function detect(deps: DetectDeps): DetectResult {
   if (buildTool === undefined) {
     return {
       applicable: false,
-      reason: 'no pom.xml or build.gradle(.kts) found in the project directory',
+      reason:
+        'no pom.xml, build.gradle(.kts) or settings.gradle(.kts) found in the project directory',
     };
   }
   if (!deps.hasJdk()) {

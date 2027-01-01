@@ -68,7 +68,7 @@ import {
   resolveFrameworkEntrypoint,
 } from '../framework/distribution.js';
 import { invalidInputError } from '../util/errors.js';
-import { renderWorkflow, WORKFLOW_NAMES } from '../skills/workflow.js';
+import { PROPOSE_GUIDE_RELPATH, renderWorkflow, WORKFLOW_NAMES } from '../skills/workflow.js';
 
 // core/src/commands/init.ts (or core/dist/commands/init.js) → core/ → assets/,
 // the same resolution `review/rubric.ts` uses for the shipped rubric default.
@@ -178,7 +178,9 @@ export async function init(options: InitOptions, deps: InitDeps): Promise<InitRe
   };
 
   // 1. Enforcement config, rendered from the shipped reference shape + answers.
-  await writeFullFile(root, 'crucible.yaml', renderCrucibleYaml(answers), deps, apply);
+  // An existing one is the project's own policy, so init never rewrites it (#86).
+  const keepConfig: InitDeps = { confirmOverwrite: () => false };
+  await writeFullFile(root, 'crucible.yaml', renderCrucibleYaml(answers), keepConfig, apply);
 
   // 1.5. Install + pin the detected first-party adapter package. The package
   // bytes and lockfile use init's existing diff-and-confirm edge on re-run.
@@ -232,7 +234,7 @@ export async function init(options: InitOptions, deps: InitDeps): Promise<InitRe
     await writeFullFile(
       root,
       join('.crucible', 'context', `${role}.md`),
-      readAsset('context', `${role}.md`),
+      role === 'propose' ? proposeGuide(answers.adapter) : readAsset('context', `${role}.md`),
       deps,
       apply,
     );
@@ -342,6 +344,16 @@ async function installAdapterPackage(
     content_hash: hashAdapterPackage(join(root, manifestRel), join(root, executableRel)),
   };
   await writeFullFile(root, ADAPTER_LOCK_RELPATH, serializeAdapterLock(lock), deps, apply);
+}
+
+/**
+ * The guide for writing requirements and tests: the shared rules, then one example
+ * in the project's own convention (issue #88). Only the first-party adapter's
+ * convention is known here; any other adapter gets the neutral example.
+ */
+function proposeGuide(adapter: string): string {
+  const example = adapter === 'java-junit' ? 'propose.java-junit.md' : 'propose.generic.md';
+  return readAsset('context', 'propose.md') + readAsset('context', example);
 }
 
 /** Read a shipped asset from `core/assets/…` as UTF-8 (fail-closed if missing). */
@@ -526,6 +538,7 @@ function managedBlock(): string {
     '',
     "- Where am I, what's next: `.crucible/bin/crucible status <change>`",
     '- Propose a change (scaffold, then validate): `.crucible/bin/crucible propose <change>`',
+    `  Read \`${PROPOSE_GUIDE_RELPATH}\` first: how to write the requirements and tests.`,
     '- Approve it — a human, in a separate terminal, never the agent:',
     '  `.crucible/bin/crucible approve <change> --approved-by <your-email>`',
     '- Implement against the sealed oracles: `.crucible/bin/crucible implement <change>`',

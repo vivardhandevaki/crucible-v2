@@ -3,7 +3,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { isCrucibleError } from '../util/errors.js';
+import { sealBundle, serializeApproval, type Approval } from '../artifacts/approval.js';
 import {
+  checkApprovedTests,
+  collectApprovedTests,
   collectArchivedRequirementIds,
   collectRegressionSuite,
   groupByRunner,
@@ -226,5 +229,138 @@ SHALL reject.
 describe('groupByRunner', () => {
   it('is a pure regrouping (empty in → empty out)', () => {
     expect(groupByRunner([]).size).toBe(0);
+  });
+});
+
+// Issue #73: archiving registers a promise, and the seal that approved its test
+// files stays in force. The newest approval of a file is the one that counts.
+describe('approved test locks (issue #73)', () => {
+  const TEST_FILE = 'tests/greeting.test.ts';
+
+  function put(rel: string, text: string): void {
+    mkdirSync(join(root, rel, '..'), { recursive: true });
+    writeFileSync(join(root, rel), text, 'utf8');
+  }
+
+  /** Archive `change` with a real seal over its own documents and `files`. */
+  function archiveApproved(
+    change: string,
+    approvedAt: string,
+    files: string[],
+    adjust: (approval: Approval) => Approval = (approval) => approval,
+  ): string {
+    const active = `openspec/changes/${change}`;
+    put(`${active}/oracles.md`, '# Oracles\n\nNone.\n');
+    put('.crucible/adapters.lock.yaml', `written for ${change}\n`);
+    put('.crucible/framework.lock.json', `{"for":"${change}"}\n`);
+    const approval = sealBundle(
+      root,
+      [
+        `${active}/oracles.md`,
+        '.crucible/adapters.lock.yaml',
+        '.crucible/framework.lock.json',
+        ...files,
+      ],
+      { version: 1, change, approved_by: 'ada@example.com', approved_at: approvedAt },
+    );
+    const entry = `2026-07-01-${change}`;
+    archiveChange(entry, { oracles: '# Oracles\n\nNone.\n' });
+    rmSync(join(root, active), { recursive: true });
+    const rel = `openspec/changes/archive/${entry}/approval.yaml`;
+    put(rel, serializeApproval(adjust(approval)));
+    return rel;
+  }
+
+  const check = () => checkApprovedTests({ root, trustRoot: root });
+
+  it('locks only the test files: own documents and the .crucible locks may move on', () => {
+    put(TEST_FILE, 'v1');
+    archiveApproved('greet', '2026-07-01T08:00:00Z', [TEST_FILE]);
+    put('.crucible/adapters.lock.yaml', 'a later framework update\n');
+    put('.crucible/framework.lock.json', '{"release":"later"}\n');
+
+    const { locks, defects } = collectApprovedTests(root);
+    expect(defects).toEqual([]);
+    expect([...locks.keys()]).toEqual([TEST_FILE]);
+    expect(locks.get(TEST_FILE)?.change).toBe('greet');
+    expect(check()).toEqual([]);
+  });
+
+  it.each([
+    ['edited', () => put(TEST_FILE, 'weakened')],
+    ['missing', () => rmSync(join(root, TEST_FILE))],
+  ])('a test file %s after approval is a violation naming file and change', (word, tamper) => {
+    put(TEST_FILE, 'v1');
+    archiveApproved('greet', '2026-07-01T08:00:00Z', [TEST_FILE]);
+    tamper();
+    const violations = check();
+    expect(violations.map((v) => v.id)).toEqual([TEST_FILE]);
+    expect(violations[0]!.message).toContain('greet');
+    expect(violations[0]!.message).toContain(word);
+  });
+
+  it('same-day archives sharing a test file: the newest approval wins, not the folder name', () => {
+    put(TEST_FILE, 'v1');
+    archiveApproved('zeta', '2026-07-01T08:00:00Z', [TEST_FILE]);
+    put(TEST_FILE, 'v2');
+    // Approved later, although `alpha` sorts before `zeta`.
+    archiveApproved('alpha', '2026-07-01T09:00:00Z', [TEST_FILE]);
+    expect(check()).toEqual([]);
+
+    put(TEST_FILE, 'v1');
+    expect(
+      check()
+        .map((v) => v.message)
+        .join(),
+    ).toContain('alpha');
+  });
+
+  it('compares instants, not text: a UTC offset does not change which approval is newest', () => {
+    put(TEST_FILE, 'v1');
+    archiveApproved('first', '2026-07-01T10:00:00+05:00', [TEST_FILE]); // 05:00Z
+    put(TEST_FILE, 'v2');
+    archiveApproved('second', '2026-07-01T06:00:00Z', [TEST_FILE]);
+    expect(check()).toEqual([]);
+  });
+
+  it('an amended approval counts from its last amendment', () => {
+    put(TEST_FILE, 'v2');
+    archiveApproved('amended', '2026-07-01T08:00:00Z', [TEST_FILE], (approval) => ({
+      ...approval,
+      amendments: [{ at: '2026-07-01T10:00:00Z', files: approval.files }],
+    }));
+    put(TEST_FILE, 'v1');
+    archiveApproved('between', '2026-07-01T09:00:00Z', [TEST_FILE]);
+    put(TEST_FILE, 'v2');
+    expect(check()).toEqual([]);
+  });
+
+  it.each([
+    ['missing', (rel: string) => rmSync(join(root, rel))],
+    ['corrupt', (rel: string) => put(rel, 'version: [not an approval')],
+    ['unreadable date', (rel: string) => put(rel, approvalText('greet', 'yesterday'))],
+    ['of another change', (rel: string) => put(rel, approvalText('other', '2026-07-01T08:00:00Z'))],
+  ])('an archived approval that is %s is a violation, never a skip', (_name, damage) => {
+    put(TEST_FILE, 'v1');
+    const rel = archiveApproved('greet', '2026-07-01T08:00:00Z', [TEST_FILE]);
+    damage(rel);
+    const violations = check();
+    expect(violations.map((v) => v.id)).toEqual([rel]);
+  });
+
+  function approvalText(change: string, approvedAt: string): string {
+    return serializeApproval({
+      version: 1,
+      change,
+      approved_by: 'ada@example.com',
+      approved_at: approvedAt,
+      files: {},
+      amendments: [],
+    });
+  }
+
+  it('a plain OpenSpec archive (no oracles.md, never approved) locks nothing', () => {
+    archiveChange('2025-01-01-before-crucible', { spec: GREETING_MERGED_SPEC });
+    expect(check()).toEqual([]);
   });
 });

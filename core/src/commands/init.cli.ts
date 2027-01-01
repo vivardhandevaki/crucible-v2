@@ -10,7 +10,7 @@
 // operator explicitly opted out of the prompts by passing the flag; without it,
 // every conflicting file is shown and confirmed one at a time.
 
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
@@ -18,6 +18,7 @@ import type { Command } from 'commander';
 import { ADAPTER_LOCK_RELPATH, hashAdapterPackage, loadAdapterLock } from '../adapters/lockfile.js';
 import { loadManifest } from '../adapters/manifest.js';
 import { invalidInputError, preconditionError } from '../util/errors.js';
+import { detectBuildTool } from './build-tool.js';
 import {
   init,
   type AdapterPackageSource,
@@ -72,7 +73,9 @@ export function registerInit(program: Command): void {
       for (const rel of byKind('removed'))
         process.stdout.write(`  removed  ${rel} (legacy layout)\n`);
       for (const rel of byKind('skipped'))
-        process.stdout.write(`  skipped  ${rel} (kept your version)\n`);
+        process.stdout.write(
+          `  skipped  ${rel} (kept your version${rel === 'crucible.yaml' ? '; edit it by hand to change it' : ''})\n`,
+        );
       const unchanged = byKind('unchanged').length;
       if (unchanged > 0) process.stdout.write(`  unchanged ${unchanged} file(s)\n`);
       process.stdout.write(
@@ -89,28 +92,13 @@ export function registerInit(program: Command): void {
  * fails with an actionable precondition instead of creating a false setup.
  */
 export function detectAnswers(root: string): InitAnswers {
-  const has = (name: string): boolean => existsSync(join(root, name));
-  const hasGlob = (prefix: string): boolean => {
-    try {
-      return readdirSync(root).some((f) => f.startsWith(prefix));
-    } catch {
-      return false;
-    }
-  };
-  if (has('pom.xml')) {
+  const buildTool = detectBuildTool(root);
+  if (buildTool !== undefined) {
     return {
       adapter: 'java-junit',
       runners: ['junit'],
       paths: ['**/*.java'],
-      unitCommand: 'mvn test',
-    };
-  }
-  if (hasGlob('build.gradle')) {
-    return {
-      adapter: 'java-junit',
-      runners: ['junit'],
-      paths: ['**/*.java'],
-      unitCommand: 'gradle test',
+      unitCommand: `${buildTool.command} test`,
     };
   }
   // P4R-13: a generic project with no first-party build file brings its own
@@ -120,7 +108,7 @@ export function detectAnswers(root: string): InitAnswers {
   if (pinned !== undefined) return pinned;
   throw preconditionError(
     'NO_ADAPTER_DETECTED',
-    'No supported first-party adapter was detected (expected pom.xml or build.gradle[.kts]).',
+    'No supported first-party adapter was detected (expected pom.xml, build.gradle[.kts] or settings.gradle[.kts]).',
     'Add a supported build file, or install a certified adapter explicitly with `crucible adapter add <manifest> <executable>` and re-run `crucible init --unit-command "<cmd>"`.',
   );
 }

@@ -14,7 +14,7 @@ import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { parseSurefireReport, type SurefireCase } from './surefire.js';
-import { splitTarget } from './wire.js';
+import { splitTarget, WireError } from './wire.js';
 
 /** A normalized `run` result (charter's normalized result schema, exactly). */
 export interface RunResult {
@@ -30,6 +30,26 @@ export interface ResolveResult {
   target: string;
   status: 'found' | 'missing';
   targetFile?: string;
+}
+
+/**
+ * The build tool stopped while its model was read. `resolve` lets it through as a wire
+ * error; `run` answers every target with it, like any other broken build.
+ */
+export class BuildFailure extends WireError {
+  constructor(
+    command: string,
+    readonly build: {
+      tool: string;
+      status: number | null;
+      stdout: string;
+      stderr: string;
+    },
+  ) {
+    super(
+      `\`${command}\` failed (exit ${String(build.status)}); cannot resolve targets:\n${logTail(build.stdout, build.stderr)}`,
+    );
+  }
 }
 
 // Build output can be large; give spawnSync headroom over its 1MB default.
@@ -60,16 +80,21 @@ export function readReports(dir: string): Map<string, SurefireCase> {
   return map;
 }
 
+/** The build finished without a word about this target: never a pass. */
+export function noResult(target: string): RunResult {
+  return {
+    target,
+    status: 'error',
+    message: `no result reported for target: ${target} (test not found or not executed)`,
+  };
+}
+
 /** Join one requested target onto the report map; an unreported target is `error`. */
 export function toRunResult(target: string, cases: Map<string, SurefireCase>): RunResult {
   const { className, methodName } = splitTarget(target);
   const c = cases.get(`${className}#${methodName}`);
   if (c === undefined) {
-    return {
-      target,
-      status: 'error',
-      message: `no result reported for target: ${target} (test not found or not executed)`,
-    };
+    return noResult(target);
   }
   return {
     target,

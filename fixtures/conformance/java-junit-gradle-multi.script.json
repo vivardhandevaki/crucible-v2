@@ -1,0 +1,20 @@
+{
+  "//": "Issue #85 gate: the same packaged adapter on a project split into modules, one of them nested.",
+  "name": "java-junit-gradle-multi",
+  "manifest": "../../adapters/java-junit/package/crucible-adapter.yaml",
+  "cwd": "./gradle-multi",
+  "resolveBin": {
+    "crucible-adapter-java-junit": {
+      "command": "node",
+      "prefixArgs": ["../../adapters/java-junit/package/java-junit.mjs"]
+    }
+  },
+  "cases": "./java-junit-multi.cases.json",
+  "timeoutMs": 180000,
+  "package": {
+    "files": [
+      "../../adapters/java-junit/package/java-junit.mjs",
+      "../../adapters/java-junit/package/crucible-adapter.yaml"
+    ]
+  }
+}

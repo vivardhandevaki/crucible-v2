@@ -13,7 +13,7 @@ import { TOY_REPO_ROOT } from '@crucible/fixtures';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CrucibleError, isCrucibleError } from '../util/errors.js';
 import type { ResolveFn, TargetResolution } from '../lint/traceability.js';
-import { parseApproval } from '../artifacts/approval.js';
+import { parseApproval, sealBundle, serializeApproval } from '../artifacts/approval.js';
 import { serializeGeneration, stampGeneration } from '../artifacts/generation.js';
 import { loadEnforcementConfig, type EnforcementConfig } from '../config/enforcement.js';
 import type { AgentSubstrate, SubstrateRequest, SubstrateResult } from '../substrate/types.js';
@@ -661,6 +661,59 @@ class RewriteSubstrate implements AgentSubstrate {
     return Promise.resolve({ exitCode: 0, transcriptPath: req.transcriptPath });
   }
 }
+
+describe('approve — says when it changes an already approved test (issue #73)', () => {
+  const LOCKED = 'tests/greeting.test.ts';
+  const ENTRY = join('openspec', 'changes', 'archive', '2026-07-01-greet-world');
+
+  function archiveGreetWorld(): void {
+    const approval = sealBundle(scratch, [LOCKED], {
+      version: 1,
+      change: 'greet-world',
+      approved_by: 'ada@example.com',
+      approved_at: '2026-07-01T00:00:00Z',
+    });
+    mkdirSync(join(scratch, ENTRY), { recursive: true });
+    writeFileSync(join(scratch, ENTRY, 'oracles.md'), '# Oracles\n\nNone.\n');
+    writeFileSync(join(scratch, ENTRY, 'approval.yaml'), serializeApproval(approval));
+  }
+
+  it('names the file and the change, at the top and again right before the prompt', async () => {
+    archiveGreetWorld();
+    writeFileSync(join(scratch, LOCKED), 'changed on purpose\n');
+    const shown: string[] = [];
+    const result = await approve(
+      { root: scratch, change: CHANGE, yes: false },
+      deps({
+        pager: (text) => void shown.push(text),
+        confirm: () => {
+          expect(shown.at(-1)).toContain('this also changes a test approved in `greet-world`');
+          expect(shown.at(-1)).toContain(LOCKED);
+          return Promise.resolve(true);
+        },
+      }),
+    );
+    expect(result.approved).toBe(true);
+    expect(result.render.split('\n').slice(0, 3).join('\n')).toContain('greet-world');
+  });
+
+  it('says nothing when the shared test file is unchanged', async () => {
+    archiveGreetWorld();
+    const result = await approve({ root: scratch, change: CHANGE, yes: true }, deps());
+    expect(result.render).not.toContain('also changes a test approved');
+  });
+
+  it('refuses while an archived approval is unreadable', async () => {
+    archiveGreetWorld();
+    writeFileSync(join(scratch, ENTRY, 'approval.yaml'), 'not: an approval\n');
+    const err = await catchCrucible(() =>
+      approve({ root: scratch, change: CHANGE, yes: true }, deps()),
+    );
+    expect(err.exit).toBe(3);
+    expect(err.message).toContain('greet-world');
+    expect(existsSync(approvalPath(scratch))).toBe(false);
+  });
+});
 
 describe('approve — inline edit → revalidate → regen-test-diff loop (design §8)', () => {
   it('edits a scenario, regenerates its bound test, shows the diff, and seals', async () => {

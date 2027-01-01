@@ -20,7 +20,10 @@ import { join, relative } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { buildProgram } from '../src/cli/program.js';
-import { confirmFrameworkTransition } from '../src/commands/framework.cli.js';
+import {
+  confirmFrameworkTransition,
+  renderFrameworkUpdate,
+} from '../src/commands/framework.cli.js';
 import { runCiVerification } from '../src/commands/ci-verify.js';
 import type { CiTrustPartition } from '../src/ci/trust.js';
 import {
@@ -505,5 +508,27 @@ describe('P4R-12 legacy boundary', () => {
     };
     visit(src);
     expect(offenders).toEqual([]);
+  });
+});
+
+describe('issue #88 — the files init generates follow a framework update', () => {
+  const pin = (release: string) => ({
+    version: 2 as const,
+    package: '@crucible/core' as const,
+    release,
+    content_hash: 'a'.repeat(64),
+  });
+
+  it('the update names the separate step that refreshes the guide, skills and AGENTS.md', () => {
+    const text = renderFrameworkUpdate({
+      status: 'updated',
+      from: pin('1.2.0'),
+      to: pin('1.3.0'),
+    });
+    expect(text).toContain('`.crucible/bin/crucible init`');
+    expect(text).toMatch(/after .* merged/i);
+    expect(text).toContain('standalone maintenance PR');
+    // `--yes` would also replace a customized crucible.yaml.
+    expect(text).not.toContain('--yes');
   });
 });

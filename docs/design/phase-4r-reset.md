@@ -100,6 +100,15 @@ action from files alone; it runs no adapter and reads no cache.
 | `archived` | no active directory; `openspec/changes/archive/<YYYY-MM-DD>-<change>/` exists (the lexically last one if several) | none; the report names the archive directory |
 
 An active directory always wins over an archived one of the same name.
+
+*Issue #77 amendment (kinds of change):* "the bundle parses" means by the rule
+for the change's own type: a feature needs new requirements, a bugfix or a
+refactor does not.  `propose <change> --type feature|bugfix|refactor` returns the
+scaffold of that type's schema, `feature` when omitted.  An unknown type is
+invalid input (exit 3), and a type that differs from an existing change's pin is
+refused (exit 2).  `propose` and `amend` accept a test bound to a requirement
+that an earlier change archived.  Rationale: `status` demanded new requirements
+from every change, so bugfixes and refactors could not pass `propose`.
 Rationale: a green `verify` leaves no artifact and a cache cannot decide
 (invariants 1, 12), so `status` points at `archive`, which re-runs `verify`
 and refuses red with `VERIFY_RED` naming `verify`; a premature suggestion
@@ -131,6 +140,14 @@ the agent edits the proposal/test and validates again.
 
 `tasks.md` remains post-approval.  It is the implementation work breakdown, not
 human-reviewed intent.
+
+*Issue #88 amendment (the writing guide):* the propose skill, the managed
+`AGENTS.md` block, and the `propose` scaffold (`guide`) name the installed
+`.crucible/context/propose.md`.  It holds the shared rules plus one example for the
+configured adapter: JUnit for `java-junit`, a neutral one otherwise.  When the
+build breaks while `propose` resolves targets, the hint suggests an empty
+placeholder for code that does not exist yet.  Rationale: the guide was installed
+but nothing mentioned it, and a test for a new class cannot compile without one.
 
 ## 5. Human approval and sealing
 
@@ -209,6 +226,35 @@ evidence; and `init` usually runs before a remote exists, so it cannot set
 (`propose <change>: …`, never `verify <change>: …`).  Rationale: a proposal
 reported as a passing `verify` read as green before any code existed (U16).
 
+*Issue #73 amendment (archived tests stay locked):* `verify` compares every
+archived change's approved test files with the hashes in its archived
+`approval.yaml`, and a changed or missing file fails the `regression` check.
+
+- Approvals are read from B in CI and files from H; a PR that changes or removes
+  an archived `approval.yaml` is red, because after merge it would be the trusted
+  record for the next PR.
+- Only test files are compared.  The change's own documents moved with the
+  archive, and the two `.crucible` lock files follow framework maintenance.
+- When several approvals cover a file, the newest approval time (the last
+  amendment's, if any) wins.  The change being verified takes part with its own
+  valid approval, so a deliberate edit needs a new approval that covers the file;
+  `approve` names the older change whose test it replaces.
+- A missing or unreadable archived approval is red, never a skip.  An archive
+  entry with neither `oracles.md` nor `approval.yaml` is a plain OpenSpec archive
+  that bound no test.
+
+Rationale: without this, a later change could break an old promise, edit its test
+to match, and be green locally and in CI.
+
+*Issue #80 amendment (say why):* a finding may carry two optional fields,
+`reason` (the test's message, or the end of a failing suite's output) and
+`location` (where the adapter says it failed).  They are printed below the
+finding, cut to 40 lines and 8,000 characters with a note, and stripped of
+terminal control codes; a suite's output is captured only to show its end when
+it fails.  Nothing decides on this text: the verdict still comes from test
+statuses and exit codes alone.  Rationale: the implement loop acts on the
+failure message, so dropping it forced a second, manual test run.
+
 The words `verify` and `ai-review` are never interchangeable:
 
 - `verify` is deterministic, credential-free, and required for merge;
@@ -260,6 +306,13 @@ the archive directory, and suggests no further Crucible step (§3), and
 Rationale: reporting `absent` and suggesting `propose` (U13) invited a second
 change under a name the archive already holds.
 
+*Issue #77 amendment:* a bugfix or refactor with no spec delta has nothing to
+sync, so archive skips OpenSpec's strict delta validation, which always wants a
+new requirement, and moves the directory with OpenSpec's own `--skip-specs`.
+Every Crucible check in step 1 still runs, and the move is still undone on any
+failure.  A feature, or any change that carries a spec delta, is validated and
+synced as before.
+
 ## 9. Distribution and adapters
 
 Retain project-local, immutable distribution:
@@ -302,6 +355,27 @@ a `propose` intent argument the command does not accept. The same rule holds for
 CLI hint and `status` next-action, and a non-zero adapter exit's hint points at
 the adapter's reported cause (often a project build failure) rather than
 presuming the judge is broken; the failure remains fail-closed.
+
+*Issue #86 amendment (the project's wrapper):* the java-junit adapter drives the
+build with `./mvnw` or `./gradlew` from the project root when it exists, else with
+the installed `mvn` or `gradle`, and uses that one command for finding tests,
+running them, and reading the project model.  A wrapper without execute
+permission fails closed with the `chmod` to run.  `init` writes the matching unit
+command into a new `crucible.yaml` and never rewrites an existing one; `doctor`
+shows the command.  Rationale: the wrapper pins the build-tool version, so an
+installed one could judge a different build than the project's own.  A wrapper from
+H gives a PR no new power: H's build file already runs code in the same process.
+
+*Issue #85 amendment (projects split into modules):* the adapter takes the list of
+modules, with their test sources, test classes, classpath and report directory,
+from the evaluated Maven or Gradle model.  A target belongs to the module that
+compiled it and has its source; `targetFile` stays relative to the project root.
+`run` clears old reports in every module, builds only the modules that hold a
+target and what they depend on, and lets a failing test in one module not hide
+another's result.  A build failure is `error` for the targets it stopped.  The
+same `Class#method` in two modules fails closed and names both, so existing
+approvals keep their meaning without a new target format.  Several separate
+builds in one repository remain out of scope.
 
 Framework core never imports a test framework.  Adapters remain separate JSON
 executables.  The P4 Maven/Gradle dependency-backed discovery fix may be ported

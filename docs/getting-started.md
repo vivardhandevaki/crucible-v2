@@ -14,7 +14,7 @@ Everything here is checked against the real CLI by `core/test/getting-started-do
 | Node 22 | runs the Crucible release |
 | Git, with a commit on `main` and an upstream remote | changes live on branches; CI judges a PR against its base |
 | An agent: Codex or Claude Code | writes the artifacts and the code through the generated skills |
-| For Java/JUnit projects: JDK 17+ and Maven (or Gradle) | the `java-junit` adapter drives your build tool |
+| For Java/JUnit projects: JDK 17+ and Maven (or Gradle) | the `java-junit` adapter drives your build tool; a project with its own `mvnw` or `gradlew` needs no installed one |
 
 Crucible never authenticates or launches your agent. Open it yourself in the project.
 
@@ -42,8 +42,10 @@ node <crucible-repo>/core/package/crucible.mjs init
 ```
 
 `init` is interactive: it detects your build tool and offers the matching adapter and unit
-command (for a Maven project, `java-junit` and `mvn test`). For a non-interactive run,
-accept the detected defaults with `--yes`, or name the unit command yourself:
+command (for a Maven project, `java-junit` and `./mvnw test`, or `mvn test` without a
+wrapper). A project split into modules works the same way, from its root. For a
+non-interactive run, accept the detected defaults with `--yes`, or name the unit command
+yourself:
 
 ```bash
 node <crucible-repo>/core/package/crucible.mjs init --yes --unit-command "mvn test"
@@ -64,7 +66,8 @@ Commit all of it and push `main`. From now on the project runs **only** its own 
 .crucible/bin/crucible status my-change
 ```
 
-`init` is idempotent: re-running it shows a diff and asks before overwriting anything.
+`init` is idempotent: re-running it shows a diff and asks before overwriting
+anything, and it never rewrites an existing `crucible.yaml`.
 
 ### One optional step: the base for bugfixes
 
@@ -87,6 +90,8 @@ you review and approve.
 1. **Propose.** Ask the agent to use `crucible-propose` for a change name such as
    `greet-world`, describing the intent. It authors the proposal, specs, design and
    oracles, then validates them through `.crucible/bin/crucible propose greet-world`.
+   For a bug fix or a clean-up, the agent starts the change with `--type bugfix` or
+   `--type refactor`, which ask for fewer documents.
 2. **Approve — you, in a separate terminal.** Read the artifacts, then seal them:
 
    ```bash

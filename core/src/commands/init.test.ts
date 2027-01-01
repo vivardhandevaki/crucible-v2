@@ -110,6 +110,8 @@ describe('init — fresh repo → complete working setup', () => {
 });
 
 describe('init — idempotent re-run (diff-and-confirm, no silent overwrite)', () => {
+  const SETTINGS = join('.crucible', 'settings.yaml');
+
   it('a second run changes nothing and never asks to overwrite', async () => {
     await init({ root: scratch, answers: ANSWERS }, { confirmOverwrite: confirmNever });
     const before = read('crucible.yaml');
@@ -125,27 +127,37 @@ describe('init — idempotent re-run (diff-and-confirm, no silent overwrite)', (
 
   it('a conflicting existing file is skipped when confirm says no — no silent overwrite', async () => {
     await init({ root: scratch, answers: ANSWERS }, { confirmOverwrite: confirmNever });
-    writeFileSync(join(scratch, 'crucible.yaml'), '# hand-edited\n', 'utf8');
+    writeFileSync(join(scratch, SETTINGS), '# hand-edited\n', 'utf8');
     const confirm = vi.fn<ConfirmOverwrite>(() => false);
 
     const report = await init({ root: scratch, answers: ANSWERS }, { confirmOverwrite: confirm });
 
-    expect(confirm).toHaveBeenCalledWith('crucible.yaml', expect.any(String), expect.any(String));
-    expect(kindOf(report, 'crucible.yaml')).toBe('skipped');
-    expect(read('crucible.yaml')).toBe('# hand-edited\n'); // untouched
+    expect(confirm).toHaveBeenCalledWith(SETTINGS, expect.any(String), expect.any(String));
+    expect(kindOf(report, SETTINGS)).toBe('skipped');
+    expect(read(SETTINGS)).toBe('# hand-edited\n'); // untouched
   });
 
   it('a conflicting existing file is replaced only when confirm says yes', async () => {
     await init({ root: scratch, answers: ANSWERS }, { confirmOverwrite: confirmNever });
-    writeFileSync(join(scratch, 'crucible.yaml'), '# hand-edited\n', 'utf8');
+    writeFileSync(join(scratch, SETTINGS), '# hand-edited\n', 'utf8');
 
     const report = await init(
       { root: scratch, answers: ANSWERS },
       { confirmOverwrite: () => true },
     );
 
-    expect(kindOf(report, 'crucible.yaml')).toBe('updated');
-    expect(read('crucible.yaml')).toContain('unit: "npm test"');
+    expect(kindOf(report, SETTINGS)).toBe('updated');
+    expect(read(SETTINGS)).toContain('provider: codex');
+  });
+
+  it('never rewrites an existing crucible.yaml, and never asks to (issue #86)', async () => {
+    const mine = 'adapters: {}\nsuites: { unit: "mvn verify" }\n';
+    writeFileSync(join(scratch, 'crucible.yaml'), mine, 'utf8');
+    const confirm = vi.fn<ConfirmOverwrite>(() => true);
+    const report = await init({ root: scratch, answers: ANSWERS }, { confirmOverwrite: confirm });
+    expect(read('crucible.yaml')).toBe(mine);
+    expect(kindOf(report, 'crucible.yaml')).toBe('skipped');
+    expect(confirm.mock.calls.map(([path]) => path)).not.toContain('crucible.yaml');
   });
 });
 
@@ -210,6 +222,23 @@ describe('init — adapter detection (CLI edge)', () => {
   it('a Gradle tree → java-junit + gradle test', () => {
     writeFileSync(join(scratch, 'build.gradle.kts'), '\n', 'utf8');
     expect(detectAnswers(scratch).unitCommand).toBe('gradle test');
+  });
+
+  it('a Gradle project with only a settings file is still Gradle (issue #85)', () => {
+    writeFileSync(join(scratch, 'settings.gradle'), "include 'app'\n", 'utf8');
+    expect(detectAnswers(scratch)).toMatchObject({
+      adapter: 'java-junit',
+      unitCommand: 'gradle test',
+    });
+  });
+
+  it.each([
+    ['pom.xml', 'mvnw', './mvnw test'],
+    ['build.gradle', 'gradlew', './gradlew test'],
+  ])('%s with its wrapper %s → %s (issue #86)', (buildFile, wrapper, command) => {
+    writeFileSync(join(scratch, buildFile), '<project/>\n', 'utf8');
+    writeFileSync(join(scratch, wrapper), '#!/bin/sh\n', 'utf8');
+    expect(detectAnswers(scratch).unitCommand).toBe(command);
   });
 
   it('an unrecognized tree fails instead of installing the conformance-only stub', () => {
@@ -280,16 +309,71 @@ describe('init — JVM harness assets (P3-07)', () => {
       readFileSync(JAVA_JUNIT_CI_TEMPLATE_PATH, 'utf8'),
     );
   });
+});
 
-  it('installs a propose prompt that teaches resolvable JUnit oracle targets', async () => {
-    await init({ root: scratch, answers: ANSWERS }, { confirmOverwrite: confirmNever });
-    const prompt = read(join('.crucible', 'context', 'propose.md'));
+describe('init — the guide for writing requirements and tests (issue #88)', () => {
+  const JAVA: InitAnswers = {
+    adapter: 'java-junit',
+    runners: ['junit'],
+    paths: ['**/*.java'],
+    unitCommand: 'mvn test',
+  };
+  const GUIDE = join('.crucible', 'context', 'propose.md');
+  const install = (answers: InitAnswers) =>
+    init({ root: scratch, answers }, { confirmOverwrite: () => true });
 
-    expect(prompt).toContain('com.acme.auth.LockoutTest#fifthFailureLocks');
-    expect(prompt).toContain('plain `@Test`');
-    expect(prompt).toContain('ParameterizedTest');
-    expect(prompt).toContain('one assertion theme');
-    expect(prompt).toContain('runner: junit');
+  it('a Java project gets a JUnit example and no other convention', async () => {
+    await install(JAVA);
+    const guide = read(GUIDE);
+    expect(guide).toContain('runner: junit');
+    expect(guide).toMatch(/target: [\w.]+Test#\w+/);
+    expect(guide).toContain('@Test');
+    expect(guide).toContain('@ParameterizedTest');
+    expect(guide).not.toMatch(/stub/i);
+  });
+
+  it('another adapter gets a guide that does not assume Java', async () => {
+    await install(ANSWERS);
+    const guide = read(GUIDE);
+    expect(guide).toContain('crucible-binding');
+    expect(guide).not.toMatch(/java|junit|maven|gradle|@Test|\bstub\b/i);
+  });
+
+  it('both keep the rules for good tests and drop the old separate-session workflow', async () => {
+    for (const answers of [JAVA, ANSWERS]) {
+      await install(answers);
+      const guide = read(GUIDE);
+      expect(guide).toMatch(/placeholder/i);
+      expect(guide).toMatch(/exact result/i);
+      expect(guide).toMatch(/one test per scenario/i);
+      expect(guide).toMatch(/public surface/i);
+      expect(guide).toMatch(/fail because the behavior is missing/i);
+      expect(guide).not.toMatch(/work order|session ends|separate\s+session|state\.yaml/i);
+    }
+  });
+
+  it('AGENTS.md names the guide, and the guide exists', async () => {
+    await install(JAVA);
+    expect(read('AGENTS.md')).toContain('`.crucible/context/propose.md`');
+    expect(existsSync(join(scratch, GUIDE))).toBe(true);
+  });
+
+  it('a re-run after a framework update refreshes the guide, skills and AGENTS.md block', async () => {
+    await install(JAVA);
+    const files = [
+      GUIDE,
+      join('.agents', 'skills', 'crucible-propose', 'SKILL.md'),
+      join('.claude', 'commands', 'crucible-propose.md'),
+      'AGENTS.md',
+    ];
+    const shipped = files.map(read);
+    for (const file of files) {
+      writeFileSync(join(scratch, file), read(file).replaceAll('.crucible/context/propose.md', ''));
+    }
+    writeFileSync(join(scratch, GUIDE), 'an older guide\n');
+    const report = await install(JAVA);
+    expect(files.map(read)).toEqual(shipped);
+    for (const file of files) expect(kindOf(report, file)).toBe('updated');
   });
 });
 

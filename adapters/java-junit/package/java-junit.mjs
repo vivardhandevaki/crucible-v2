@@ -1,17 +1,24 @@
 #!/usr/bin/env node
 
 // src/cli.ts
-import { spawnSync as spawnSync6 } from "node:child_process";
+import { spawnSync as spawnSync5 } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync as existsSync4, mkdtempSync as mkdtempSync4, readFileSync as readFileSync6, rmSync as rmSync5, writeFileSync as writeFileSync3 } from "node:fs";
-import { tmpdir as tmpdir4 } from "node:os";
-import { dirname, join as join7 } from "node:path";
+import { existsSync as existsSync6, mkdtempSync as mkdtempSync4, readFileSync as readFileSync7, rmSync as rmSync5, writeFileSync as writeFileSync2 } from "node:fs";
+import { tmpdir as tmpdir3 } from "node:os";
+import { dirname, join as join9 } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // src/detect.ts
 function detectBuildTool(fileExists) {
   if (fileExists("pom.xml")) return "maven";
-  if (fileExists("build.gradle") || fileExists("build.gradle.kts")) return "gradle";
+  for (const file of [
+    "build.gradle",
+    "build.gradle.kts",
+    "settings.gradle",
+    "settings.gradle.kts"
+  ]) {
+    if (fileExists(file)) return "gradle";
+  }
   return void 0;
 }
 function detect(deps) {
@@ -19,7 +26,7 @@ function detect(deps) {
   if (buildTool === void 0) {
     return {
       applicable: false,
-      reason: "no pom.xml or build.gradle(.kts) found in the project directory"
+      reason: "no pom.xml, build.gradle(.kts) or settings.gradle(.kts) found in the project directory"
     };
   }
   if (!deps.hasJdk()) {
@@ -42,12 +49,68 @@ var CRUCIBLE_EMBEDDED_HELPER_JAR = "UEsDBBQACAgIAAAA/lwAAAAAAAAAAAAAAAAUAAQATUVU
 var CRUCIBLE_EMBEDDED_HELPER_SHA256 = "e0a77aa066123052176493fa7b056544a5145884a8340d3d83f927d3118a3c4f";
 
 // src/gradle.ts
-import { spawnSync as spawnSync4 } from "node:child_process";
-import { join as join5 } from "node:path";
+import { spawnSync as spawnSync3 } from "node:child_process";
+
+// src/build-command.ts
+import { accessSync, constants, existsSync } from "node:fs";
+import { join } from "node:path";
+
+// src/wire.ts
+var WireError = class extends Error {
+  name = "WireError";
+};
+function isRecord(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function parseRequest(raw) {
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (err) {
+    throw new WireError(`stdin is not valid JSON: ${err.message}`);
+  }
+  if (!isRecord(parsed) || !Array.isArray(parsed.targets)) {
+    throw new WireError("stdin must be an object with a `targets` array");
+  }
+  if (!parsed.targets.every((t) => typeof t === "string")) {
+    throw new WireError("every entry in `targets` must be a string");
+  }
+  return parsed.targets;
+}
+function splitTarget(target) {
+  const hash = target.indexOf("#");
+  if (hash < 0) return { className: target, methodName: "" };
+  return { className: target.slice(0, hash), methodName: target.slice(hash + 1) };
+}
+
+// src/build-command.ts
+var COMMANDS = {
+  maven: { installed: "mvn", wrapper: "mvnw" },
+  gradle: { installed: "gradle", wrapper: "gradlew" }
+};
+function buildCommand(tool, cwd) {
+  const { installed, wrapper } = COMMANDS[tool];
+  const path = join(cwd, wrapper);
+  if (!existsSync(path)) return installed;
+  try {
+    accessSync(path, constants.X_OK);
+  } catch {
+    throw new WireError(
+      `the project has ./${wrapper}, but it cannot be executed. Run \`chmod +x ${wrapper}\` and commit it (\`git update-index --chmod=+x ${wrapper}\`); the installed \`${installed}\` is not used instead, because its version can differ`
+    );
+  }
+  return `./${wrapper}`;
+}
+
+// src/gradle-model.ts
+import { spawnSync } from "node:child_process";
+import { mkdtempSync as mkdtempSync2, readdirSync as readdirSync2, readFileSync as readFileSync3, rmSync as rmSync3, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join as join4 } from "node:path";
 
 // src/reports.ts
-import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync as existsSync2, readdirSync, readFileSync, rmSync } from "node:fs";
+import { join as join2 } from "node:path";
 
 // src/xml.ts
 var XmlParseError = class extends Error {
@@ -361,49 +424,30 @@ function firstChild(el, name) {
   return void 0;
 }
 
-// src/wire.ts
-var WireError = class extends Error {
-  name = "WireError";
-};
-function isRecord(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-function parseRequest(raw) {
-  let parsed;
-  try {
-    parsed = JSON.parse(raw);
-  } catch (err) {
-    throw new WireError(`stdin is not valid JSON: ${err.message}`);
-  }
-  if (!isRecord(parsed) || !Array.isArray(parsed.targets)) {
-    throw new WireError("stdin must be an object with a `targets` array");
-  }
-  if (!parsed.targets.every((t) => typeof t === "string")) {
-    throw new WireError("every entry in `targets` must be a string");
-  }
-  return parsed.targets;
-}
-function splitTarget(target) {
-  const hash = target.indexOf("#");
-  if (hash < 0) return { className: target, methodName: "" };
-  return { className: target.slice(0, hash), methodName: target.slice(hash + 1) };
-}
-
 // src/reports.ts
+var BuildFailure = class extends WireError {
+  constructor(command, build) {
+    super(
+      `\`${command}\` failed (exit ${String(build.status)}); cannot resolve targets:
+${logTail(build.stdout, build.stderr)}`
+    );
+    this.build = build;
+  }
+};
 var MAX_BUFFER = 64 * 1024 * 1024;
 var LOG_TAIL_LINES = 40;
 function clearReports(dir) {
-  if (!existsSync(dir)) return;
+  if (!existsSync2(dir)) return;
   for (const file of readdirSync(dir)) {
-    if (file.startsWith("TEST-") && file.endsWith(".xml")) rmSync(join(dir, file));
+    if (file.startsWith("TEST-") && file.endsWith(".xml")) rmSync(join2(dir, file));
   }
 }
 function readReports(dir) {
   const map = /* @__PURE__ */ new Map();
-  if (!existsSync(dir)) return map;
+  if (!existsSync2(dir)) return map;
   for (const file of readdirSync(dir).sort()) {
     if (!file.startsWith("TEST-") || !file.endsWith(".xml")) continue;
-    const xml = readFileSync(join(dir, file), "utf8");
+    const xml = readFileSync(join2(dir, file), "utf8");
     for (const c of parseSurefireReport(xml)) {
       const key = `${c.className}#${c.methodName}`;
       if (!map.has(key)) map.set(key, c);
@@ -411,15 +455,18 @@ function readReports(dir) {
   }
   return map;
 }
+function noResult(target) {
+  return {
+    target,
+    status: "error",
+    message: `no result reported for target: ${target} (test not found or not executed)`
+  };
+}
 function toRunResult(target, cases) {
   const { className, methodName } = splitTarget(target);
   const c = cases.get(`${className}#${methodName}`);
   if (c === void 0) {
-    return {
-      target,
-      status: "error",
-      message: `no result reported for target: ${target} (test not found or not executed)`
-    };
+    return noResult(target);
   }
   return {
     target,
@@ -430,12 +477,12 @@ function toRunResult(target, cases) {
   };
 }
 function buildFailureResults(targets, tool, exitStatus, stdout, stderr) {
-  const tail2 = logTail(stdout, stderr);
+  const tail = logTail(stdout, stderr);
   return targets.map((target) => ({
     target,
     status: "error",
     message: `build failed before tests ran (${tool} exit ${String(exitStatus)}):
-${tail2}`
+${tail}`
   }));
 }
 function logTail(stdout, stderr) {
@@ -444,81 +491,31 @@ function logTail(stdout, stderr) {
 }
 
 // src/test-classpath.ts
-import { spawnSync } from "node:child_process";
-import { existsSync as existsSync2, mkdtempSync, readFileSync as readFileSync2, rmSync as rmSync2, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { delimiter, join as join2 } from "node:path";
+import { existsSync as existsSync3, mkdtempSync, readFileSync as readFileSync2, rmSync as rmSync2 } from "node:fs";
+import { delimiter, join as join3 } from "node:path";
 var MAVEN_DEPENDENCY_PLUGIN = "org.apache.maven.plugins:maven-dependency-plugin:3.11.0:build-classpath";
-var GRADLE_TASK = "cruciblePrintTestClasspath";
-var GRADLE_OUTPUT_PROPERTY = "crucible.test.classpath.output";
 var MAX_BUFFER2 = 10 * 1024 * 1024;
 function parseMavenDependencyClasspath(raw, separator = delimiter) {
   if (separator.length === 0) throw new WireError("classpath separator must not be empty");
   if (raw.trim().length === 0) return [];
   return dedupeEntries(raw.replace(/(?:\r?\n)+$/, "").split(separator), "Maven");
 }
-function parseGradleTestClasspath(raw) {
-  let parsed;
-  try {
-    parsed = JSON.parse(raw);
-  } catch (error) {
-    throw new WireError(`Gradle test classpath output is not JSON: ${messageOf2(error)}`);
-  }
-  if (!Array.isArray(parsed))
-    throw new WireError("Gradle test classpath output must be a JSON array");
-  if (!parsed.every((entry) => typeof entry === "string")) {
-    throw new WireError("Gradle test classpath entries must be strings");
-  }
-  return dedupeEntries(parsed, "Gradle");
-}
 function assembleTestClasspath(outputDirectories, dependencies) {
   return dedupeEntries([...outputDirectories, ...dependencies], "test");
 }
-function readMavenDependencyClasspath(output) {
-  if (!existsSync2(output)) {
+function readMavenDependencyClasspath(output, moduleOutputs = /* @__PURE__ */ new Set()) {
+  if (!existsSync3(output)) {
     throw new WireError("Maven did not write its requested test classpath output file");
   }
-  const entries = parseMavenDependencyClasspath(readFileSync2(output, "utf8"));
+  const entries = parseMavenDependencyClasspath(readFileSync2(output, "utf8")).filter(
+    (entry) => existsSync3(entry) || !moduleOutputs.has(entry)
+  );
   for (const entry of entries) {
-    if (!existsSync2(entry)) {
+    if (!existsSync3(entry)) {
       throw new WireError(`Maven reported a test dependency that does not exist: ${entry}`);
     }
   }
   return entries;
-}
-function gradleTestClasspath(opts) {
-  const scratch = mkdtempSync(join2(tmpdir(), "crucible-gradle-classpath-"));
-  const initScript = join2(scratch, "test-classpath.gradle");
-  const output = join2(scratch, "classpath.json");
-  const gradleBin = opts.gradleBin ?? "gradle";
-  writeFileSync(initScript, gradleClasspathScript(), "utf8");
-  try {
-    const proc = spawnSync(
-      gradleBin,
-      [
-        "-q",
-        "--console=plain",
-        "--init-script",
-        initScript,
-        `-D${GRADLE_OUTPUT_PROPERTY}=${output}`,
-        GRADLE_TASK
-      ],
-      { cwd: opts.cwd, encoding: "utf8", maxBuffer: MAX_BUFFER2 }
-    );
-    if (proc.error) throw new WireError(`could not spawn \`${gradleBin}\`: ${proc.error.message}`);
-    if (proc.status !== 0) {
-      throw new WireError(
-        `\`${gradleBin} ${GRADLE_TASK}\` failed (exit ${String(proc.status)}); cannot resolve test classpath:
-${tail(proc.stdout, proc.stderr)}`
-      );
-    }
-    if (!existsSync2(output)) {
-      throw new WireError("Gradle did not write its requested test classpath output file");
-    }
-    return parseGradleTestClasspath(readFileSync2(output, "utf8"));
-  } finally {
-    rmSync2(scratch, { recursive: true, force: true });
-  }
 }
 function dedupeEntries(entries, tool) {
   const seen = /* @__PURE__ */ new Set();
@@ -533,30 +530,119 @@ function dedupeEntries(entries, tool) {
   }
   return result;
 }
-function gradleClasspathScript() {
-  return [
-    "gradle.projectsEvaluated {",
-    `  def outputPath = System.getProperty('${GRADLE_OUTPUT_PROPERTY}')`,
-    "  if (outputPath == null || outputPath.trim().isEmpty()) throw new GradleException('missing Crucible classpath output path')",
-    `  rootProject.tasks.register('${GRADLE_TASK}') {`,
-    "    doLast {",
-    "      def testTask = rootProject.tasks.findByName('test')",
-    "      if (!(testTask instanceof org.gradle.api.tasks.testing.Test)) throw new GradleException('root test task is missing or is not a Test task')",
-    "      def entries = testTask.classpath.files.collect { it.canonicalFile.path }",
-    "      new File(outputPath).text = groovy.json.JsonOutput.toJson(entries)",
-    "    }",
-    "  }",
-    "}",
-    ""
-  ].join("\n");
+
+// src/gradle-model.ts
+var TASK = "crucibleTestModel";
+var OUTPUT_PROPERTY = "crucible.test.model.output";
+var CLASSPATH_PROPERTY = "crucible.test.model.classpath";
+function gradleModules(opts) {
+  const scratch = mkdtempSync2(join4(tmpdir(), "crucible-gradle-model-"));
+  const output = join4(scratch, "modules");
+  const initScript = join4(scratch, "test-model.gradle");
+  writeFileSync(initScript, INIT_SCRIPT, "utf8");
+  try {
+    const tasks = opts.compile ? ["testClasses", TASK] : [TASK];
+    const proc = spawnSync(
+      opts.gradleBin,
+      [
+        "-q",
+        "--console=plain",
+        "--init-script",
+        initScript,
+        `-D${OUTPUT_PROPERTY}=${output}`,
+        `-D${CLASSPATH_PROPERTY}=${String(opts.compile)}`,
+        ...tasks
+      ],
+      { cwd: opts.cwd, encoding: "utf8", maxBuffer: MAX_BUFFER }
+    );
+    if (proc.error) {
+      throw new WireError(`could not spawn \`${opts.gradleBin}\`: ${proc.error.message}`);
+    }
+    if (proc.status !== 0) {
+      throw new BuildFailure(`${opts.gradleBin} ${tasks[0]}`, { tool: opts.gradleBin, ...proc });
+    }
+    let files;
+    try {
+      files = readdirSync2(output).sort();
+    } catch {
+      throw new WireError("Gradle did not write its requested test model");
+    }
+    if (files.length === 0) throw new WireError("Gradle reported no project with Java tests");
+    return files.map((file) => parseGradleModule(readFileSync3(join4(output, file), "utf8")));
+  } finally {
+    rmSync3(scratch, { recursive: true, force: true });
+  }
 }
-function tail(stdout, stderr) {
-  return `${stdout ?? ""}
-${stderr ?? ""}`.trim().slice(-4e3);
+function parseGradleModule(raw) {
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (error) {
+    throw new WireError(
+      `Gradle test model is not JSON: ${error instanceof Error ? error.message : String(error)}`
+    );
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    throw new WireError("Gradle test model must be a JSON object");
+  }
+  const record = parsed;
+  const text = (key) => {
+    const value = record[key];
+    if (typeof value !== "string" || value.length === 0) {
+      throw new WireError(`Gradle test model needs a non-empty string \`${key}\``);
+    }
+    return value;
+  };
+  const list = (key) => {
+    const value = record[key];
+    if (!Array.isArray(value)) throw new WireError(`Gradle \`${key}\` must be an array`);
+    if (!value.every((entry) => typeof entry === "string")) {
+      throw new WireError(`Gradle \`${key}\` entries must be strings`);
+    }
+    return dedupeEntries(value, "Gradle");
+  };
+  return {
+    name: text("name"),
+    sourceRoots: list("sourceRoots"),
+    testClassesDirs: list("testClassesDirs"),
+    reportsDir: text("reportsDir"),
+    classpath: list("classpath")
+  };
 }
-function messageOf2(error) {
-  return error instanceof Error ? error.message : String(error);
+var INIT_SCRIPT = `
+if (gradle.parent == null) {
+  gradle.projectsEvaluated {
+    def outputPath = System.getProperty('${OUTPUT_PROPERTY}')
+    if (outputPath == null || outputPath.trim().isEmpty()) throw new GradleException('missing Crucible test model output path')
+    def outputDir = new File(outputPath)
+    outputDir.mkdirs()
+    def withClasspath = System.getProperty('${CLASSPATH_PROPERTY}') == 'true'
+    gradle.rootProject.allprojects { p ->
+      p.tasks.register('${TASK}') { task ->
+        def test = p.tasks.findByName('test')
+        def sourceSets = p.extensions.findByName('sourceSets')
+        if (!(test instanceof org.gradle.api.tasks.testing.Test) || sourceSets == null) return
+        if (withClasspath) task.dependsOn(test.classpath)
+        task.doLast {
+          def paths = { files -> files.collect { it.canonicalPath } }
+          def model = [
+            name: p.path,
+            sourceRoots: paths(sourceSets.getByName('test').allJava.srcDirs).sort(),
+            testClassesDirs: paths(test.testClassesDirs.files),
+            reportsDir: test.reports.junitXml.outputLocation.get().asFile.canonicalPath,
+            classpath: withClasspath ? paths(test.classpath.files) : []
+          ]
+          new File(outputDir, URLEncoder.encode(p.path, 'UTF-8') + '.json').setText(groovy.json.JsonOutput.toJson(model), 'UTF-8')
+        }
+      }
+    }
+  }
 }
+`;
+
+// src/modules.ts
+import { existsSync as existsSync5 } from "node:fs";
+import { join as join6 } from "node:path";
 
 // src/resolve.ts
 import { spawnSync as spawnSync2 } from "node:child_process";
@@ -632,8 +718,8 @@ ${proc.stdout}`
 }
 
 // src/source-file.ts
-import { existsSync as existsSync3, readFileSync as readFileSync3, realpathSync, statSync } from "node:fs";
-import { isAbsolute, join as join3, relative, resolve, sep } from "node:path";
+import { existsSync as existsSync4, readFileSync as readFileSync4, realpathSync, statSync } from "node:fs";
+import { isAbsolute, join as join5, relative, resolve, sep } from "node:path";
 function groundTargetFile(options) {
   const root = realpathIfPresent(options.root);
   if (root === void 0) return void 0;
@@ -642,11 +728,11 @@ function groundTargetFile(options) {
   const simpleName = parts.pop();
   if (simpleName === void 0 || !isJavaIdentifier(simpleName)) return void 0;
   if (parts.some((part) => !isJavaIdentifier(part))) return void 0;
-  const sourceRel = join3(...parts, `${simpleName}.java`);
+  const sourceRel = join5(...parts, `${simpleName}.java`);
   for (const configuredRoot of options.sourceRoots) {
     const sourceRoot = resolve(options.root, configuredRoot);
-    const candidate = join3(sourceRoot, sourceRel);
-    if (!existsSync3(candidate)) continue;
+    const candidate = join5(sourceRoot, sourceRel);
+    if (!existsSync4(candidate)) continue;
     let canonical;
     try {
       canonical = realpathSync(candidate);
@@ -656,7 +742,7 @@ function groundTargetFile(options) {
     }
     let text;
     try {
-      text = readFileSync3(canonical, "utf8");
+      text = readFileSync4(canonical, "utf8");
     } catch {
       continue;
     }
@@ -729,153 +815,116 @@ function stripCommentsAndLiterals(source) {
   return out;
 }
 
-// src/source-roots.ts
-import { spawnSync as spawnSync3 } from "node:child_process";
-import { mkdtempSync as mkdtempSync2, readFileSync as readFileSync4, rmSync as rmSync3, writeFileSync as writeFileSync2 } from "node:fs";
-import { tmpdir as tmpdir2 } from "node:os";
-import { join as join4, resolve as resolve2 } from "node:path";
-var ROOT_PREFIX = "CRUCIBLE_TEST_SOURCE_ROOT=";
-function parseMavenTestSourceRoots(cwd, effectivePomXml) {
-  const root = parseEffectivePom(effectivePomXml);
-  const roots = findElements(root, "testSourceDirectory").map((el) => textOf(el).trim());
-  for (const execution of findElements(root, "execution")) {
-    const goals = findElements(execution, "goal").map((el) => textOf(el).trim());
-    if (!goals.includes("add-test-source")) continue;
-    roots.push(...findElements(execution, "source").map((el) => textOf(el).trim()));
+// src/modules.ts
+function resolveInModules(opts) {
+  const unique = [...new Set(opts.targets)];
+  const found = /* @__PURE__ */ new Map();
+  for (const module of opts.modules) {
+    const targets = opts.modules.length === 1 ? unique : unique.filter((target) => hasTestClass(module, target));
+    if (targets.length === 0) continue;
+    const classified = invokeResolve({
+      jarPath: opts.jarPath,
+      classpath: module.classpath,
+      targets,
+      ...opts.javaBin !== void 0 ? { javaBin: opts.javaBin } : {}
+    });
+    for (const result of classified) {
+      if (result.classification !== "found") continue;
+      const className = result.className ?? splitTarget(result.target).className;
+      const file = groundTargetFile({ root: opts.cwd, className, sourceRoots: module.sourceRoots });
+      found.set(result.target, [
+        ...found.get(result.target) ?? [],
+        { module: module.name, file }
+      ]);
+    }
   }
-  return normalizeRoots(cwd, roots);
-}
-function parseMavenTestOutputDirectories(cwd, effectivePomXml) {
-  const root = parseEffectivePom(effectivePomXml);
-  const build = directElements(root, "build");
-  if (build.length !== 1) {
-    throw new WireError("Maven effective model must contain exactly one project build section");
-  }
-  return [
-    resolve2(cwd, requiredDirectText(build[0], "testOutputDirectory")),
-    resolve2(cwd, requiredDirectText(build[0], "outputDirectory"))
-  ];
-}
-function parseEffectivePom(xml) {
-  try {
-    return parseXml(xml);
-  } catch (error) {
-    throw new WireError(`could not parse Maven's effective model: ${messageOf3(error)}`);
-  }
-}
-function gradleTestSourceRoots(cwd, gradleBin = "gradle") {
-  const scratch = mkdtempSync2(join4(tmpdir2(), "crucible-gradle-model-"));
-  const initScript = join4(scratch, "source-roots.gradle");
-  writeFileSync2(
-    initScript,
-    [
-      "gradle.projectsEvaluated {",
-      "  rootProject.tasks.register('cruciblePrintTestSourceRoots') {",
-      "    doLast {",
-      "      def sourceSets = rootProject.extensions.findByName('sourceSets')",
-      "      if (sourceSets == null) throw new GradleException('Java sourceSets are unavailable')",
-      "      sourceSets.getByName('test').allJava.srcDirs.collect { it.canonicalFile }",
-      "        .sort { a, b -> a.path <=> b.path }",
-      `        .each { println '${ROOT_PREFIX}' + it.path }`,
-      "    }",
-      "  }",
-      "}",
-      ""
-    ].join("\n"),
-    "utf8"
-  );
-  try {
-    const proc = spawnSync3(
-      gradleBin,
-      ["-q", "--console=plain", "--init-script", initScript, "cruciblePrintTestSourceRoots"],
-      { cwd, encoding: "utf8" }
-    );
-    if (proc.error) throw new WireError(`could not spawn \`${gradleBin}\`: ${proc.error.message}`);
-    if (proc.status !== 0) {
-      throw new WireError(
-        `\`gradle cruciblePrintTestSourceRoots\` failed (exit ${String(proc.status)}); cannot ground target files`
+  return opts.targets.map((target) => {
+    const places = found.get(target);
+    if (places === void 0) return { target, status: "missing" };
+    const grounded = places.filter((place) => place.file !== void 0);
+    if (grounded.length === 0) {
+      throw new WireError(`resolved target cannot be grounded: ${target}`);
+    }
+    if (grounded.length > 1) {
+      throw ambiguous(
+        target,
+        grounded.map((place) => `${place.module} (${place.file})`)
       );
     }
-    const roots = proc.stdout.split(/\r?\n/).filter((line) => line.startsWith(ROOT_PREFIX)).map((line) => line.slice(ROOT_PREFIX.length));
-    if (roots.length === 0) throw new WireError("Gradle reported no configured test source roots.");
-    return normalizeRoots(cwd, roots);
-  } finally {
-    rmSync3(scratch, { recursive: true, force: true });
+    return { target, status: "found", targetFile: grounded[0].file };
+  });
+}
+function planRun(cwd, modules, targets) {
+  if (modules.length === 1) return /* @__PURE__ */ new Map([[modules[0], [...targets]]]);
+  const plan = /* @__PURE__ */ new Map();
+  for (const module of modules) {
+    const own = targets.filter((target) => {
+      const { className } = splitTarget(target);
+      return groundTargetFile({ root: cwd, className, sourceRoots: module.sourceRoots });
+    });
+    if (own.length > 0) plan.set(module, own);
   }
+  return plan;
 }
-function normalizeRoots(cwd, roots) {
-  return [
-    ...new Set(roots.filter((root) => root.length > 0).map((root) => resolve2(cwd, root)))
-  ].sort();
+function joinRun(modules, plan, targets, build) {
+  const reports = modules.map((module) => ({ module, cases: readReports(module.reportsDir) }));
+  return targets.map((target) => {
+    const { className, methodName } = splitTarget(target);
+    const answers = reports.filter(({ cases }) => cases.has(`${className}#${methodName}`));
+    if (answers.length > 1) {
+      throw ambiguous(
+        target,
+        answers.map(({ module }) => module.name)
+      );
+    }
+    if (answers.length === 1) return toRunResult(target, answers[0].cases);
+    const expected = reports.filter(({ module }) => plan.get(module)?.includes(target) === true);
+    const neverRan = expected.length > 0 && expected.every(({ cases }) => cases.size === 0);
+    return neverRan && build !== void 0 && build.status !== 0 ? buildFailureResults([target], build.tool, build.status, build.stdout, build.stderr)[0] : noResult(target);
+  });
 }
-function directElements(root, name) {
-  return root.children.filter(
-    (child) => child.type === "element" && child.name === name
+function hasTestClass(module, target) {
+  const file = `${splitTarget(target).className.replaceAll(".", "/")}.class`;
+  return module.testClassesDirs.some((dir) => existsSync5(join6(dir, file)));
+}
+function ambiguous(target, places) {
+  return new WireError(
+    `${target} exists in more than one module: ${places.join(" and ")}. A test is approved by its class and method name only, so rename one of the classes`
   );
-}
-function requiredDirectText(root, name) {
-  const values = directElements(root, name).map((element) => textOf(element).trim());
-  if (values.length !== 1 || values[0].length === 0) {
-    throw new WireError(`Maven effective model must contain one non-empty <${name}>`);
-  }
-  return values[0];
-}
-function messageOf3(error) {
-  return error instanceof Error ? error.message : String(error);
 }
 
 // src/gradle.ts
 function runGradle(opts) {
   if (opts.targets.length === 0) return [];
-  const reportsDir = join5(opts.cwd, "build", "test-results", "test");
-  clearReports(reportsDir);
-  const args = ["test", "--rerun-tasks", "-q", "--console=plain", ...buildTestArgs(opts.targets)];
-  const proc = spawnSync4(opts.gradleBin ?? "gradle", args, {
+  const gradleBin = opts.gradleBin ?? buildCommand("gradle", opts.cwd);
+  let modules;
+  try {
+    modules = gradleModules({ cwd: opts.cwd, gradleBin, compile: false });
+  } catch (error) {
+    if (!(error instanceof BuildFailure)) throw error;
+    const { tool, status, stdout, stderr } = error.build;
+    return buildFailureResults(opts.targets, tool, status, stdout, stderr);
+  }
+  for (const module of modules) clearReports(module.reportsDir);
+  const plan = planRun(opts.cwd, modules, opts.targets);
+  if (plan.size === 0) return joinRun(modules, plan, opts.targets);
+  const args = ["--rerun-tasks", "--continue", "-q", "--console=plain"];
+  for (const [module, targets] of plan) {
+    args.push(module.name === ":" ? ":test" : `${module.name}:test`, ...buildTestArgs(targets));
+  }
+  const proc = spawnSync3(gradleBin, args, {
     cwd: opts.cwd,
     encoding: "utf8",
     maxBuffer: MAX_BUFFER
   });
-  if (proc.error) throw new WireError(`could not spawn \`gradle\`: ${proc.error.message}`);
-  const cases = readReports(reportsDir);
-  if (cases.size === 0 && proc.status !== 0) {
-    return buildFailureResults(opts.targets, "gradle", proc.status, proc.stdout, proc.stderr);
-  }
-  return opts.targets.map((target) => toRunResult(target, cases));
+  if (proc.error) throw new WireError(`could not spawn \`${gradleBin}\`: ${proc.error.message}`);
+  return joinRun(modules, plan, opts.targets, { tool: gradleBin, ...proc });
 }
 function resolveGradle(opts) {
   if (opts.targets.length === 0) return [];
-  const proc = spawnSync4(opts.gradleBin ?? "gradle", ["testClasses", "-q", "--console=plain"], {
-    cwd: opts.cwd,
-    encoding: "utf8",
-    maxBuffer: MAX_BUFFER
-  });
-  if (proc.error) throw new WireError(`could not spawn \`gradle\`: ${proc.error.message}`);
-  if (proc.status !== 0) {
-    throw new WireError(
-      `\`gradle testClasses\` failed (exit ${String(proc.status)}); cannot resolve targets:
-${logTail(proc.stdout, proc.stderr)}`
-    );
-  }
-  const classpath = gradleTestClasspath({
-    cwd: opts.cwd,
-    ...opts.gradleBin ? { gradleBin: opts.gradleBin } : {}
-  });
-  const classified = invokeResolve({
-    jarPath: opts.jarPath,
-    classpath,
-    targets: opts.targets,
-    ...opts.javaBin !== void 0 ? { javaBin: opts.javaBin } : {}
-  });
-  const sourceRoots = gradleTestSourceRoots(opts.cwd, opts.gradleBin);
-  return classified.map((r) => {
-    if (r.classification !== "found") return { target: r.target, status: "missing" };
-    const className = r.className ?? splitTarget(r.target).className;
-    const targetFile = groundTargetFile({ root: opts.cwd, className, sourceRoots });
-    if (targetFile === void 0) {
-      throw new WireError(`resolved target cannot be grounded: ${r.target}`);
-    }
-    return { target: r.target, status: "found", targetFile };
-  });
+  const gradleBin = opts.gradleBin ?? buildCommand("gradle", opts.cwd);
+  const modules = gradleModules({ cwd: opts.cwd, gradleBin, compile: true });
+  return resolveInModules({ ...opts, modules });
 }
 function buildTestArgs(targets) {
   const patterns = [];
@@ -888,87 +937,178 @@ function buildTestArgs(targets) {
 }
 
 // src/maven.ts
-import { spawnSync as spawnSync5 } from "node:child_process";
-import { mkdtempSync as mkdtempSync3, readFileSync as readFileSync5, rmSync as rmSync4 } from "node:fs";
-import { tmpdir as tmpdir3 } from "node:os";
-import { join as join6 } from "node:path";
+import { spawnSync as spawnSync4 } from "node:child_process";
+import { mkdtempSync as mkdtempSync3, readFileSync as readFileSync6, rmSync as rmSync4 } from "node:fs";
+import { tmpdir as tmpdir2 } from "node:os";
+import { join as join8 } from "node:path";
+
+// src/maven-model.ts
+import { readFileSync as readFileSync5 } from "node:fs";
+import { join as join7, resolve as resolve2 } from "node:path";
+function isSingleMavenModule(cwd) {
+  try {
+    const project = parseXml(readFileSync5(join7(cwd, "pom.xml"), "utf8"));
+    const packaging = directText(project, "packaging") ?? "jar";
+    return packaging !== "pom" && !packaging.includes("${");
+  } catch {
+    return false;
+  }
+}
+function parseMavenModules(cwd, effectivePomXml) {
+  let root;
+  try {
+    root = parseXml(effectivePomXml);
+  } catch (error) {
+    throw new WireError(
+      `could not parse Maven's effective model: ${error instanceof Error ? error.message : String(error)}`
+    );
+  }
+  const projects = root.name === "projects" ? directElements(root, "project") : [root];
+  return projects.filter((project) => directText(project, "packaging") !== "pom").map((project) => toModule(cwd, project));
+}
+function toModule(cwd, project) {
+  const build = directElements(project, "build");
+  if (build.length !== 1) {
+    throw new WireError("Maven effective model must contain one build section per project");
+  }
+  const groupId = requiredText(project, "groupId");
+  const artifactId = requiredText(project, "artifactId");
+  return {
+    name: `${groupId}:${artifactId}`,
+    groupId,
+    artifactId,
+    sourceRoots: testSourceRoots(cwd, project),
+    testClassesDirs: [resolve2(cwd, requiredText(build[0], "testOutputDirectory"))],
+    outputDirectory: resolve2(cwd, requiredText(build[0], "outputDirectory")),
+    reportsDir: resolve2(cwd, requiredText(build[0], "directory"), "surefire-reports")
+  };
+}
+function testSourceRoots(cwd, project) {
+  const roots = findElements(project, "testSourceDirectory").map((el) => textOf(el).trim());
+  for (const execution of findElements(project, "execution")) {
+    const goals = findElements(execution, "goal").map((el) => textOf(el).trim());
+    if (!goals.includes("add-test-source")) continue;
+    roots.push(...findElements(execution, "source").map((el) => textOf(el).trim()));
+  }
+  return [
+    ...new Set(roots.filter((root) => root.length > 0).map((root) => resolve2(cwd, root)))
+  ].sort();
+}
+function directElements(root, name) {
+  return root.children.filter(
+    (child) => child.type === "element" && child.name === name
+  );
+}
+function directText(root, name) {
+  const [element] = directElements(root, name);
+  return element === void 0 ? void 0 : textOf(element).trim();
+}
+function requiredText(root, name) {
+  const values = directElements(root, name).map((element) => textOf(element).trim());
+  if (values.length !== 1 || values[0].length === 0) {
+    throw new WireError(`Maven effective model must contain one non-empty <${name}>`);
+  }
+  return values[0];
+}
+
+// src/maven.ts
 function runMaven(opts) {
   if (opts.targets.length === 0) return [];
-  const reportsDir = join6(opts.cwd, "target", "surefire-reports");
-  clearReports(reportsDir);
-  const args = [
+  const mvnBin = opts.mvnBin ?? buildCommand("maven", opts.cwd);
+  const single = isSingleMavenModule(opts.cwd);
+  let modules;
+  try {
+    modules = single ? [conventionalModule(opts.cwd)] : queryMavenModules(opts.cwd, mvnBin);
+  } catch (error) {
+    if (!(error instanceof BuildFailure)) throw error;
+    const { tool, status, stdout, stderr } = error.build;
+    return buildFailureResults(opts.targets, tool, status, stdout, stderr);
+  }
+  for (const module of modules) clearReports(module.reportsDir);
+  const plan = planRun(opts.cwd, modules, opts.targets);
+  if (plan.size === 0) return joinRun(modules, plan, opts.targets);
+  const proc = launch(mvnBin, opts.cwd, [
     "-q",
     "-DfailIfNoTests=false",
     "-Dsurefire.failIfNoSpecifiedTests=false",
+    // A failing test must not keep the modules after it from running; the verdict is
+    // read from the reports. A compile error still stops everything that needs it.
+    ...single ? [] : [
+      "-fae",
+      "-Dmaven.test.failure.ignore=true",
+      "-pl",
+      [...plan.keys()].map((module) => module.name).join(","),
+      "-am"
+    ],
     "test",
     `-Dtest=${buildSelector(opts.targets)}`
-  ];
-  const proc = spawnSync5(opts.mvnBin ?? "mvn", args, {
-    cwd: opts.cwd,
-    encoding: "utf8",
-    maxBuffer: MAX_BUFFER
-  });
-  if (proc.error) throw new WireError(`could not spawn \`mvn\`: ${proc.error.message}`);
-  const cases = readReports(reportsDir);
-  if (cases.size === 0 && proc.status !== 0) {
-    return buildFailureResults(opts.targets, "mvn", proc.status, proc.stdout, proc.stderr);
-  }
-  return opts.targets.map((target) => toRunResult(target, cases));
+  ]);
+  return joinRun(modules, plan, opts.targets, { tool: mvnBin, ...proc });
 }
 function resolveMaven(opts) {
   if (opts.targets.length === 0) return [];
-  const model = queryMavenResolveModel(opts.cwd, opts.mvnBin ?? "mvn");
-  const classpath = assembleTestClasspath(
-    parseMavenTestOutputDirectories(opts.cwd, model.effectivePom),
-    model.dependencyClasspath
-  );
-  const classified = invokeResolve({
-    jarPath: opts.jarPath,
-    classpath,
-    targets: opts.targets,
-    ...opts.javaBin !== void 0 ? { javaBin: opts.javaBin } : {}
-  });
-  const sourceRoots = parseMavenTestSourceRoots(opts.cwd, model.effectivePom);
-  return classified.map((r) => {
-    if (r.classification !== "found") return { target: r.target, status: "missing" };
-    const className = r.className ?? splitTarget(r.target).className;
-    const targetFile = groundTargetFile({ root: opts.cwd, className, sourceRoots });
-    if (targetFile === void 0) {
-      throw new WireError(`resolved target cannot be grounded: ${r.target}`);
-    }
-    return { target: r.target, status: "found", targetFile };
+  const mvnBin = opts.mvnBin ?? buildCommand("maven", opts.cwd);
+  return resolveInModules({ ...opts, modules: compileMavenModules(opts.cwd, mvnBin) });
+}
+function conventionalModule(cwd) {
+  return {
+    name: ".",
+    sourceRoots: [],
+    testClassesDirs: [],
+    reportsDir: join8(cwd, "target", "surefire-reports")
+  };
+}
+function queryMavenModules(cwd, mvnBin) {
+  return withScratch((scratch) => {
+    const effectivePom = join8(scratch, "effective-pom.xml");
+    const goal = "help:effective-pom";
+    const proc = launch(mvnBin, cwd, ["-q", goal, `-Doutput=${effectivePom}`, "-Dverbose=false"]);
+    if (proc.status !== 0) throw new BuildFailure(`${mvnBin} ${goal}`, { tool: mvnBin, ...proc });
+    return parseMavenModules(cwd, readFileSync6(effectivePom, "utf8"));
   });
 }
-function queryMavenResolveModel(cwd, mvnBin) {
-  const scratch = mkdtempSync3(join6(tmpdir3(), "crucible-maven-resolve-"));
-  const effectivePom = join6(scratch, "effective-pom.xml");
-  const classpath = join6(scratch, "classpath.txt");
-  try {
-    const proc = spawnSync5(
-      mvnBin,
-      [
-        "-q",
-        "test-compile",
-        "help:effective-pom",
-        MAVEN_DEPENDENCY_PLUGIN,
-        `-Doutput=${effectivePom}`,
-        "-Dverbose=false",
-        "-DincludeScope=test",
-        `-Dmdep.outputFile=${classpath}`
-      ],
-      { cwd, encoding: "utf8", maxBuffer: MAX_BUFFER }
-    );
-    if (proc.error) throw new WireError(`could not spawn \`mvn\`: ${proc.error.message}`);
+function compileMavenModules(cwd, mvnBin) {
+  return withScratch((scratch) => {
+    const effectivePom = join8(scratch, "effective-pom.xml");
+    const proc = launch(mvnBin, cwd, [
+      "-q",
+      "help:effective-pom",
+      // Together and last, so that a module finds the classes of the ones it needs
+      // in this very build, without an earlier `mvn install`.
+      "test-compile",
+      MAVEN_DEPENDENCY_PLUGIN,
+      `-Doutput=${effectivePom}`,
+      "-Dverbose=false",
+      "-DincludeScope=test",
+      // Maven fills these in for each module.
+      `-Dmdep.outputFile=${join8(scratch, "${project.groupId}__${project.artifactId}.classpath")}`
+    ]);
     if (proc.status !== 0) {
-      throw new WireError(
-        `\`mvn test-compile\` failed (exit ${String(proc.status)}); cannot resolve targets:
-${logTail(proc.stdout, proc.stderr)}`
-      );
+      throw new BuildFailure(`${mvnBin} test-compile`, { tool: mvnBin, ...proc });
     }
-    return {
-      effectivePom: readFileSync5(effectivePom, "utf8"),
-      dependencyClasspath: readMavenDependencyClasspath(classpath)
-    };
+    const modules = parseMavenModules(cwd, readFileSync6(effectivePom, "utf8"));
+    const outputs = new Set(modules.flatMap((m) => [m.outputDirectory, ...m.testClassesDirs]));
+    return modules.map((module) => ({
+      ...module,
+      classpath: assembleTestClasspath(
+        [...module.testClassesDirs, module.outputDirectory],
+        readMavenDependencyClasspath(
+          join8(scratch, `${module.groupId}__${module.artifactId}.classpath`),
+          outputs
+        )
+      )
+    }));
+  });
+}
+function launch(mvnBin, cwd, args) {
+  const proc = spawnSync4(mvnBin, args, { cwd, encoding: "utf8", maxBuffer: MAX_BUFFER });
+  if (proc.error) throw new WireError(`could not spawn \`${mvnBin}\`: ${proc.error.message}`);
+  return proc;
+}
+function withScratch(use) {
+  const scratch = mkdtempSync3(join8(tmpdir2(), "crucible-maven-model-"));
+  try {
+    return use(scratch);
   } finally {
     rmSync4(scratch, { recursive: true, force: true });
   }
@@ -994,7 +1134,7 @@ function materializeHelperJar() {
   } };
   if (CRUCIBLE_EMBEDDED_HELPER_JAR.length === 0) {
     return {
-      path: join7(HERE, "..", "resolve-helper", "target", "resolve-helper.jar"),
+      path: join9(HERE, "..", "resolve-helper", "target", "resolve-helper.jar"),
       cleanup() {
       }
     };
@@ -1004,9 +1144,9 @@ function materializeHelperJar() {
   if (actual !== CRUCIBLE_EMBEDDED_HELPER_SHA256) {
     throw new WireError("embedded resolve-helper jar failed its sha256 self-check");
   }
-  const scratch = mkdtempSync4(join7(tmpdir4(), "crucible-java-junit-"));
-  const path = join7(scratch, "resolve-helper.jar");
-  writeFileSync3(path, bytes, { mode: 384 });
+  const scratch = mkdtempSync4(join9(tmpdir3(), "crucible-java-junit-"));
+  const path = join9(scratch, "resolve-helper.jar");
+  writeFileSync2(path, bytes, { mode: 384 });
   return {
     path,
     cleanup() {
@@ -1024,15 +1164,15 @@ function parseVerb(argv) {
 }
 function readStdin() {
   try {
-    return readFileSync6(0, "utf8");
+    return readFileSync7(0, "utf8");
   } catch (err) {
     throw new WireError(`could not read stdin: ${err.message}`);
   }
 }
 function detectDeps(cwd) {
   return {
-    fileExists: (name) => existsSync4(join7(cwd, name)),
-    hasJdk: () => spawnSync6("java", ["-version"], { encoding: "utf8" }).status === 0
+    fileExists: (name) => existsSync6(join9(cwd, name)),
+    hasJdk: () => spawnSync5("java", ["-version"], { encoding: "utf8" }).status === 0
   };
 }
 function main() {
@@ -1049,7 +1189,7 @@ function main() {
   return 0;
 }
 function resolveBuildTool(cwd) {
-  const buildTool = detectBuildTool((name) => existsSync4(join7(cwd, name)));
+  const buildTool = detectBuildTool((name) => existsSync6(join9(cwd, name)));
   if (buildTool === void 0) {
     throw new WireError(
       "no pom.xml or build.gradle(.kts) found in the working directory \u2014 nothing to drive"

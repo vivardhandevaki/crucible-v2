@@ -137,6 +137,28 @@ describe('status — derives phase + next command at each fixture stage (design 
   });
 });
 
+describe("status — uses the rule for the change's own kind (issue #77)", () => {
+  const pin = (schema: string): void => {
+    writeFileSync(join(scratch, CHANGE_REL, '.openspec.yaml'), `schema: ${schema}\n`);
+    rmSync(join(scratch, CHANGE_REL, 'specs'), { recursive: true });
+  };
+
+  it.each([
+    ['crucible-bugfix', 'bugfix'],
+    ['crucible-refactor', 'refactor'],
+  ])('%s needs no new requirements', (schema, changeType) => {
+    pin(schema);
+    expect(status(options(), deps())).toMatchObject({ phase: 'proposed', changeType });
+  });
+
+  it('a feature without requirements is still refused', () => {
+    pin('crucible');
+    const err = catchCrucible(() => status(options(), deps()));
+    expect(err.code).toBe('NO_SPEC_DELTA');
+    expect(err.exit).toBe(2);
+  });
+});
+
 describe('status — archived changes (P4R-14C, U13; design §3, §8)', () => {
   const ARCHIVE_ROOT = join('openspec', 'changes', 'archive');
 

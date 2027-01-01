@@ -237,8 +237,9 @@ default.
 ## How Verify Executes (and Scopes)
 
 - **Wiring:** oracle bindings name their runner + target; verify hands each to the adapter that claimed that runner. Unit/regression suites need no per-test wiring — `init` records the project's standard test invocation, and the regression suite is structurally known: the accumulated oracle bindings of all archived changes.
+- **Approved tests stay approved:** `verify` also compares every archived change's approved test files with the hashes in its archived `approval.yaml` (read from the target branch in CI). An edited or missing file fails `regression`. The newest approval of a file wins, and the only way to change one is a new human approval that covers it. *(Amended, issue #73: re-running an old oracle proves nothing once its test was edited to match broken code.)*
 - **Selection:** current-change oracles always run in full, everywhere. The regression suite is scoped *locally* via the adapter's `scope` (diff → affected tests) to keep the loop fast; **CI runs the full regression suite** — "the adapter's scoping was wrong" must never be a merge path. (Scoped-on-PR + full-on-merge-queue is a later optimization, not v2.0.)
-- **The implement inner loop** is plain red-green TDD against sealed goalposts: code → `crucible verify` → read machine-parseable failures → fix → repeat to exit 0 → push. Local green is the *signal* it's ready; CI green is the *authority*.
+- **The implement inner loop** is plain red-green TDD against sealed goalposts: code → `crucible verify` → read machine-parseable failures, each with the test's own reason and location → fix → repeat to exit 0 → push. Local green is the *signal* it's ready; CI green is the *authority*.
 
 ## Traceability Lint — Mechanics
 
@@ -273,7 +274,7 @@ Three rules keep the table honest: a risk-glob match always dominates (a "trivia
 
 ## Change Types — Schema Templates
 
-The Crucible schema bundle ships change *types*, each with its own artifact sequence and verify rules: **`feature`** (full bundle), **`bugfix`** (slim proposal + **mandatory reproduction oracle** + a red-on-base/green-on-fix verify rule: the new test must *fail* on the pre-fix commit and *pass* on the fix — CI-checked, no honor system), **`refactor`** (thin bundle; no spec delta permitted). `crucible propose` infers the type from the description and says so; `--type` overrides.
+The Crucible schema bundle ships change *types*, each with its own artifact sequence and verify rules: **`feature`** (full bundle), **`bugfix`** (slim proposal + **mandatory reproduction oracle** + a red-on-base/green-on-fix verify rule: the new test must *fail* on the pre-fix commit and *pass* on the fix — CI-checked, no honor system), **`refactor`** (thin bundle; no spec delta permitted). The active agent chooses the type with `crucible propose <change> --type feature|bugfix|refactor` (`feature` when omitted); the change's `.openspec.yaml` pins it, and every command judges the bundle by the rules of its own type, so a wrong choice is refused, never trusted. A bugfix may bind its test to an existing requirement, so it needs no new one.
 
 ## State and Audit in Phase 4R
 
@@ -289,6 +290,7 @@ The Crucible schema bundle ships change *types*, each with its own artifact sequ
 ## Agent Skill Surfaces
 
 - `init` renders one provider-neutral workflow definition into supported Codex, Claude Code, and later tool-specific skills/commands. These wrappers drive the project-local pinned CLI inside the already-active session.
+- `init` also installs the guide for writing requirements and tests, `.crucible/context/propose.md`, with one example in the project's own test convention. The propose skill, the managed `AGENTS.md` block and the `propose` scaffold all name it. It is steering, not a gate.
 - The CLI supplies deterministic scaffolding, artifact instructions, status, validation, sealing, verification, and archive operations. It never invokes an agent binary.
 - Skill text and conversation history are convenience surfaces. Hash-covered artifacts and CLI judgment remain the authority.
 
@@ -405,14 +407,16 @@ Adapters are **separate executables speaking JSON over stdin/stdout** — langua
 
 ## First Reference Adapter — `java-junit`
 
-**Adapters map to test runners, not language + framework + tech combos** (a direct consequence of opaque targets). One `java-junit` adapter (detecting `pom.xml`/`build.gradle`; targets addressed as `com.acme.auth.LockoutTest#fifthFailureLocks`) covers plain Java, Spring Boot, Quarkus, Micronaut — anything JUnit-based. A `@SpringBootTest` + Testcontainers integration test is, to the adapter, just a slow JUnit test; `kind: integration` metadata captures the distinction. Runners number a handful per ecosystem; frameworks number in the hundreds — the design deliberately puts adapters on the small side of that ratio.
+**Adapters map to test runners, not language + framework + tech combos** (a direct consequence of opaque targets). One `java-junit` adapter (detecting `pom.xml`/`build.gradle`/`settings.gradle`; targets addressed as `com.acme.auth.LockoutTest#fifthFailureLocks`) covers plain Java, Spring Boot, Quarkus, Micronaut — anything JUnit-based. A `@SpringBootTest` + Testcontainers integration test is, to the adapter, just a slow JUnit test; `kind: integration` metadata captures the distinction. Runners number a handful per ecosystem; frameworks number in the hundreds — the design deliberately puts adapters on the small side of that ratio.
 
 Per-verb complexity, honestly graded for the JVM:
 
-- **`detect`** — trivial: file existence + Maven-vs-Gradle pick.
+- **`detect`** — trivial: file existence + Maven-vs-Gradle pick. A project's own wrapper (`./mvnw`, `./gradlew`) is used for every build call when it exists, otherwise the installed tool; a wrapper that cannot be executed is an error, never a fallback to another version.
 - **`run`** — easy: execute with test filters (`gradle test --tests ...` / Surefire `-Dtest=...`), parse the JUnit XML reports both tools emit natively, translate to the normalized JSON.
 - **`resolve`** — the one honest wrinkle: the JVM lacks pytest-style `--collect-only` ergonomics, so the adapter bundles a small helper (~100 lines) on the JUnit Platform Launcher API — the official discovery mechanism — to enumerate tests without executing. Discovery is where ecosystems differ most; `resolve` exists as its own verb precisely to quarantine that difference inside the adapter.
 - **`scope`** — skipped for v2.0 (optional in the protocol): local verify runs the full regression suite instead — slower local loop, zero correctness cost, CI is full-suite anyway. Add module-level diff mapping later when suite size hurts.
+
+**Projects split into modules:** the adapter asks Maven or Gradle for all modules, nested ones included, and finds each test in the module that compiled it, with that module's own classpath. `run` builds only the modules holding a target plus what they depend on, and reads results only from that run. `targetFile` counts from the project root, so the approval seals a module's test file like any other. A target stays `Class#method`: when two modules both have it, the adapter refuses and names both rather than guess which one was approved.
 
 **The addressable-subset rule:** we control both sides of the seam — the propose agent writes the oracle tests the adapter must address. So the harness requires oracle-bound tests to be plainly addressable (concrete `Class#method`; no `@TestFactory` dynamic tests or exotic parameterized naming *for oracle targets*). The adapter handles only the well-behaved subset; the implement agent's own unit tests can be as exotic as it likes — nothing addresses those by target.
 
@@ -578,9 +582,9 @@ $ crucible status
 ## Example 2 — Pure refactor: "Extract retry logic into a shared module"
 
 ```
-$ crucible propose "extract duplicated retry logic from payment + email clients into shared util"
+$ crucible propose extract-retry-util --type refactor
 ```
-Type infers to `refactor`: **no behavior change → no spec delta → no new oracles.** The bundle is thin (one-paragraph proposal + short design note); tier computes to *trivial*. Approve takes a minute: "moving code, promising nothing new."
+The type is `refactor`: **no behavior change → no spec delta → no new oracles.** The bundle is thin (one-paragraph proposal + short design note); tier computes to *trivial*. Approve takes a minute: "moving code, promising nothing new."
 
 The correctness criterion *is the accumulated regression suite*: every past oracle must still pass with the spec untouched. Trivial tier skipped *authoring ceremony*, not *executed checks* — CI runs the full regression suite, static suite, and reviewer as always. If the refactor subtly changes retry timing some past oracle pinned → red, routed back. The tier claim is safe against gaming: recomputed from the diff at approve, implement, and CI (a "trivial" claim touching `payments/**` fails). Honest residual: behavior no past oracle ever pinned can drift — a coverage gap for the ratchet.
 

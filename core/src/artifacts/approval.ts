@@ -150,7 +150,7 @@ export function verifyApproval(root: string, approval: Approval): VerifyResult {
  * original candidate paths. The approval bytes never need rewriting.
  */
 export function verifyApprovalFiles(
-  approval: Approval,
+  approval: Pick<Approval, 'files'>,
   resolveRelpath: (relpath: string) => string,
 ): VerifyResult {
   const mismatches: string[] = [];

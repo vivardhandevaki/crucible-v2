@@ -30,13 +30,12 @@
 // pure function of the filesystem.
 
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join } from 'node:path';
 import { loadProposal } from '../artifacts/proposal.js';
 import { loadOracles } from '../artifacts/oracles.js';
-import { loadSpecDelta } from '../artifacts/spec-delta.js';
 import { loadApproval, verifyApproval } from '../artifacts/approval.js';
 import { type ChangeType, readChangeType } from '../changetype/changetype.js';
-import { preconditionError } from '../util/errors.js';
+import { loadRequirementsForType } from './bundle.js';
 
 /** The phases status can derive from artifacts alone (no oracle run — design §9). */
 export type StatusPhase =
@@ -105,7 +104,8 @@ export function status(options: StatusOptions, deps: StatusDeps): StatusReport {
   let changeType: ChangeType | undefined;
   if (derived.phase !== 'absent') {
     // Derive the type from the pin (the artifact), not the state cache (invariant 1).
-    changeType = readChangeType(changeDir);
+    // An archived change kept its pin when its directory moved.
+    changeType = readChangeType(derived.archive ? join(root, derived.archive) : changeDir);
   }
 
   const warnings = configDiffersWarning(root, deps);
@@ -153,7 +153,7 @@ function derivePhase(root: string, changeDir: string, change: string): DerivedPh
   }
 
   // Bundle validity = the artifacts parse (fail-closed on malformed, invariant 3).
-  validateBundle(changeDir);
+  validateBundle(changeDir, join('openspec', 'changes', change));
 
   const approvalPath = join(changeDir, 'approval.yaml');
   if (!existsSync(approvalPath)) {
@@ -176,19 +176,13 @@ function derivePhase(root: string, changeDir: string, change: string): DerivedPh
   return { phase: 'approved' };
 }
 
-/** Parse every required bundle artifact so an invalid bundle fails closed here. */
-function validateBundle(changeDir: string): void {
+/**
+ * Parse every required bundle artifact so an invalid bundle fails closed here.
+ * Whether new requirements are required depends on the change's own type (#77).
+ */
+function validateBundle(changeDir: string, changeRel: string): void {
   loadProposal(join(changeDir, 'proposal.md'));
-  const specsDir = join(changeDir, 'specs');
-  const specFiles = existsSync(specsDir) ? markdownFilesUnder(specsDir).sort() : [];
-  if (specFiles.length === 0) {
-    throw preconditionError(
-      'NO_SPEC_DELTA',
-      `No spec delta found under ${join(relative(process.cwd(), changeDir), 'specs')}.`,
-      'Run `.crucible/bin/crucible propose <change>` to scaffold the change bundle with a spec delta.',
-    );
-  }
-  for (const file of specFiles) loadSpecDelta(file);
+  loadRequirementsForType(changeDir, changeRel, readChangeType(changeDir));
   loadOracles(join(changeDir, 'oracles.md'));
 }
 
@@ -247,21 +241,6 @@ function configDiffersWarning(root: string, deps: StatusDeps): string[] {
       'uses the working tree, but CI enforces the target-branch config (charter ' +
       '§The Target-Branch Rule) — the merge gate may judge this change differently.',
   ];
-}
-
-/** All `.md` files under `dir` (recursive), absolute paths. Empty if absent. */
-function markdownFilesUnder(dir: string): string[] {
-  if (!existsSync(dir)) return [];
-  const out: string[] = [];
-  for (const entry of readdirSync(dir)) {
-    const full = join(dir, entry);
-    if (statSync(full).isDirectory()) {
-      out.push(...markdownFilesUnder(full));
-    } else if (entry.endsWith('.md')) {
-      out.push(full);
-    }
-  }
-  return out;
 }
 
 /**

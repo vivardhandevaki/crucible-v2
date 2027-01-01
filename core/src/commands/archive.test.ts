@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import {
   cpSync,
   existsSync,
@@ -288,7 +289,10 @@ describe('archive — preconditions fail closed BEFORE any move', () => {
       archive(
         { root: scratch, change: CHANGE },
         deps(scratch, {
-          verify: async () => ({ verdict: 'fail' }),
+          verify: async () => ({
+            verdict: 'fail',
+            detail: '  [FAIL] regression\n      ✗ tests/old.test.ts: approved in greet-world',
+          }),
           syncAndArchive: async () => {
             synced = true;
           },
@@ -296,6 +300,8 @@ describe('archive — preconditions fail closed BEFORE any move', () => {
       ),
     );
     expect(err.code).toBe('VERIFY_RED');
+    // #73: the refusal says what is red, not only that something is.
+    expect(err.message).toContain('tests/old.test.ts: approved in greet-world');
     expect(synced).toBe(false);
     expect(existsSync(join(scratch, CHANGE_REL))).toBe(true);
   });
@@ -351,5 +357,119 @@ describe('archive — preconditions fail closed BEFORE any move', () => {
     expect(
       existsSync(join(scratch, 'openspec', 'changes', 'archive', '2026-07-25-add-greeting')),
     ).toBe(false);
+  });
+});
+
+// Issue #77: OpenSpec's strict check wants at least one new requirement. It is
+// skipped only for a kind of change that needs none AND has none.
+describe('archive — changes without new requirements (issue #77)', () => {
+  const BUGFIX_ORACLES = `# Oracles
+
+## ORC-greeting-009: Blank is greeted
+
+**Given** a blank name
+**When** greeting
+**Then** it says world
+
+\`\`\`yaml crucible-binding
+requirement: REQ-greeting-default-2
+kind: unit
+runner: stub
+target: greeting::defaults_to_world_when_empty
+reproduces: true
+\`\`\`
+`;
+
+  /** Turn the toy feature into an approved bug fix against an archived requirement. */
+  function bugfix(keepSpecs: boolean): void {
+    const schemas = join(scratch, 'openspec', 'schemas');
+    cpSync(
+      join(import.meta.dirname, '..', '..', '..', 'schemas', 'crucible-bugfix'),
+      join(schemas, 'crucible-bugfix'),
+      { recursive: true },
+    );
+    const specs = join(scratch, CHANGE_REL, 'specs');
+    if (!keepSpecs) renameSync(specs, join(scratch, 'openspec', 'specs'));
+    writeFileSync(join(scratch, CHANGE_REL, '.openspec.yaml'), 'schema: crucible-bugfix\n');
+    writeFileSync(
+      join(scratch, CHANGE_REL, 'oracles.md'),
+      keepSpecs
+        ? readFileSync(join(scratch, CHANGE_REL, 'oracles.md'), 'utf8').replace(
+            /^(target: .*)$/m,
+            '$1\nreproduces: true',
+          )
+        : BUGFIX_ORACLES,
+    );
+    const files = ['proposal.md', 'design.md', 'oracles.md'].map((name) => join(CHANGE_REL, name));
+    const approval = sealBundle(scratch, [...files, 'tests/greeting.test.ts'], {
+      version: 1,
+      change: CHANGE,
+      approved_by: 'ada@example.com',
+      approved_at: '2026-07-24T00:00:00Z',
+    });
+    writeFileSync(join(scratch, CHANGE_REL, 'approval.yaml'), serializeApproval(approval));
+  }
+
+  async function edges(run: () => Promise<unknown> = () => Promise.resolve()) {
+    const calls: string[] = [];
+    const attempt = archive(
+      { root: scratch, change: CHANGE },
+      deps(scratch, {
+        validate: async () => {
+          calls.push('validate');
+          return { valid: true, issues: [] };
+        },
+        verify: async () => {
+          calls.push('verify');
+          return { verdict: 'pass' };
+        },
+        syncAndArchive: async (change, options) => {
+          calls.push(options.skipSpecs ? 'archive --skip-specs' : 'archive');
+          await run();
+          await movingArchive(scratch)(change);
+        },
+      }),
+    );
+    return { calls, attempt };
+  }
+
+  it('a bug fix without new requirements skips that check, and nothing else', async () => {
+    bugfix(false);
+    const { calls, attempt } = await edges();
+    await attempt;
+    expect(calls).toEqual(['verify', 'archive --skip-specs']);
+  });
+
+  it('a bug fix that does carry new requirements is checked and synced like a feature', async () => {
+    bugfix(true);
+    const { calls, attempt } = await edges();
+    await attempt;
+    expect(calls).toEqual(['validate', 'verify', 'archive']);
+  });
+
+  it('a feature without requirements never reaches OpenSpec', async () => {
+    rmSync(join(scratch, CHANGE_REL, 'specs'), { recursive: true });
+    const { calls, attempt } = await edges();
+    await expect(attempt).rejects.toSatisfy(
+      (err: unknown) => isCrucibleError(err) && err.code === 'BUNDLE_INVALID',
+    );
+    expect(calls).toEqual([]);
+  });
+
+  it('a failure half-way leaves the project exactly as it was', async () => {
+    bugfix(false);
+    const before = join(scratch, '..', `${CHANGE}-before-${process.pid}`);
+    cpSync(scratch, before, { recursive: true });
+    try {
+      const { attempt } = await edges(async () => {
+        rmSync(join(scratch, CHANGE_REL, 'design.md'));
+        throw new Error('disk full');
+      });
+      await expect(attempt).rejects.toThrow(/disk full/);
+      const diff = spawnSync('diff', ['-r', before, scratch], { encoding: 'utf8' });
+      expect(diff.stdout).toBe('');
+    } finally {
+      rmSync(before, { recursive: true, force: true });
+    }
   });
 });

@@ -5,6 +5,7 @@ import { establishCiTrustPartition } from '../ci/trust.js';
 import { CheckFailure, invalidInputError } from '../util/errors.js';
 import { runLiveCiVerification } from './ci-verify.js';
 import { readBaseReviewPolicy } from '../ci/independent-review.js';
+import { renderReport } from '../verifyx/report.js';
 
 interface CiVerifyCliOptions {
   event: 'pull_request' | 'merge_group';
@@ -90,7 +91,7 @@ function gitHead(root: string): string {
   }
 }
 
-function renderCiReport(report: Awaited<ReturnType<typeof runLiveCiVerification>>): string {
+export function renderCiReport(report: Awaited<ReturnType<typeof runLiveCiVerification>>): string {
   const lines = [
     `crucible ci verify: ${report.verdict.toUpperCase()}`,
     `  event: ${report.event}`,
@@ -106,6 +107,11 @@ function renderCiReport(report: Awaited<ReturnType<typeof runLiveCiVerification>
   }
   for (const change of report.changes) {
     lines.push(`  ${change.entry}: ${change.report.verdict}`);
+    if (change.report.verdict === 'fail') {
+      // Say what is red, so nobody has to re-run the check locally to find out.
+      const [, ...detail] = renderReport(change.report).split('\n');
+      lines.push(...detail.map((line) => `  ${line}`));
+    }
   }
   return `${lines.join('\n')}\n`;
 }

@@ -33,6 +33,9 @@ only the wire protocol and the charter's normalized result schema
   real `java-junit` adapter is driven against (design phase-3.md §1). Identical
   Java sources, one per build tool, so the adapter's XML normalizer meets both
   Surefire and Gradle report dialects. See each project's `README.md`.
+- `maven-multi/`, `gradle-multi/` — the same idea for a project split into modules,
+  one of them nested and dependent on another (issue #85). Both are judged against
+  one catalogue, `java-junit-multi.cases.json`.
 
 ## Stub cases (`cases.json`)
 

@@ -18,7 +18,7 @@
 
 import { z } from 'zod';
 import type { LintReport } from '../lint/traceability.js';
-import type { OracleResult } from '../adapters/types.js';
+import type { OracleResult, RunResult } from '../adapters/types.js';
 import type { VerifyResult } from '../artifacts/approval.js';
 import type { VerdictOutcome } from '../review/verdict.js';
 import { tierDecisionSchema, type TierDecision } from '../tier/tier.js';
@@ -49,6 +49,8 @@ export interface DeclaredSuiteResult {
   name: string;
   status: CheckStatus;
   message?: string;
+  /** The end of a failing suite's output: shown to the reader, never judged. */
+  output?: string;
 }
 
 /** One machine-readable check finding: which check, the exact subject, a message. */
@@ -59,6 +61,11 @@ export const verifyFindingSchema = z.strictObject({
   id: z.string().min(1),
   /** One-line human rendering; the structured fields are the source of truth. */
   message: z.string().min(1),
+  /** Why it failed, in the test's or build's own words (issue #80): cleaned, and
+   * cut to a bounded excerpt. Evidence for the reader only; nothing decides on it. */
+  reason: z.string().min(1).optional(),
+  /** Where it failed, when the adapter says so (e.g. `FooTest.java:17`). */
+  location: z.string().min(1).optional(),
 });
 export type VerifyFinding = z.infer<typeof verifyFindingSchema>;
 
@@ -161,6 +168,55 @@ export interface ReportExtras {
   trajectory?: TrajectoryReport;
 }
 
+// ── Failure evidence (issue #80) ─────────────────────────────────────────────
+// Kept short on purpose: a build failure can carry a whole build log, and CI logs
+// of public repositories are public.
+const MAX_REASON_LINES = 40;
+const MAX_REASON_CHARS = 8000;
+
+/** Terminal escape sequences, then every control character except tab and newline. */
+// eslint-disable-next-line no-control-regex
+const CONTROL_TEXT = /\u001b\[[0-9;?]*[ -/]*[@-~]|[\u0000-\u0008\u000b-\u001f\u007f]/g;
+
+/**
+ * Turn raw tool output into a bounded excerpt, or `undefined` if it says nothing.
+ * `keep` is the end that matters: an assertion explains itself at the start, a
+ * build or suite log at the end.
+ */
+function excerpt(raw: string | undefined, keep: 'start' | 'end'): string | undefined {
+  const text = (raw ?? '').replace(/\r\n?/g, '\n').replace(CONTROL_TEXT, '').trimEnd();
+  if (text.trim().length === 0) return undefined;
+  const lines = text.split('\n');
+  let kept = (
+    keep === 'start' ? lines.slice(0, MAX_REASON_LINES) : lines.slice(-MAX_REASON_LINES)
+  ).join('\n');
+  if (kept.length > MAX_REASON_CHARS) {
+    kept = keep === 'start' ? kept.slice(0, MAX_REASON_CHARS) : kept.slice(-MAX_REASON_CHARS);
+  }
+  if (kept.length === text.length) return text;
+  return keep === 'start'
+    ? `${kept}\n… (shortened: the rest of the message is not shown)`
+    : `… (shortened: earlier output is not shown)\n${kept}`;
+}
+
+/** The `reason`/`location` fields for the targets that explain a finding. */
+function evidence(targets: readonly RunResult[]): Pick<VerifyFinding, 'reason' | 'location'> {
+  const said = targets.filter((t) => t.message !== undefined && t.message.trim().length > 0);
+  const shared = new Set(said.map((t) => t.message)).size === 1;
+  const reason = excerpt(
+    shared ? said[0]?.message : said.map((t) => `${t.target}: ${t.message}`).join('\n'),
+    'start',
+  );
+  const location = excerpt(targets.find((t) => t.location)?.location, 'start');
+  return {
+    ...(reason === undefined ? {} : { reason }),
+    ...(location === undefined ? {} : { location }),
+  };
+}
+
+const notPassed = (result: OracleResult): RunResult[] =>
+  result.targets.filter((target) => target.status !== 'pass');
+
 /**
  * Traceability check: green iff the lint is green. Each lint finding becomes a
  * report finding attributed to `traceability`, preserving the lint's exact id
@@ -190,6 +246,7 @@ export function oraclesCheck(results: readonly OracleResult[]): CheckResult {
         check: 'oracles',
         id: result.oracleId,
         message: `oracle ${result.oracleId} for ${result.requirement} failed: ${detail}`,
+        ...evidence(notPassed(result)),
       });
     }
   }
@@ -204,9 +261,20 @@ export function oraclesCheck(results: readonly OracleResult[]): CheckResult {
  * distinguishes a broken PAST promise (a refactor that changed pinned behavior)
  * from a failing current-change oracle. Findings follow oracle input order. An
  * empty suite (nothing archived yet) is vacuously green.
+ *
+ * `violations` are approved test files of archived changes that are no longer the
+ * approved ones (issue #73). They come first: a result from an edited test is not
+ * evidence about the old promise.
  */
-export function regressionCheck(results: readonly OracleResult[]): CheckResult {
-  const findings: VerifyFinding[] = [];
+export function regressionCheck(
+  results: readonly OracleResult[],
+  violations: readonly { id: string; message: string }[] = [],
+): CheckResult {
+  const findings: VerifyFinding[] = violations.map(({ id, message }) => ({
+    check: 'regression',
+    id,
+    message,
+  }));
   for (const result of results) {
     if (result.status !== 'pass') {
       const detail = result.targets.map((t) => `${t.target}=${t.status}`).join(', ');
@@ -214,6 +282,7 @@ export function regressionCheck(results: readonly OracleResult[]): CheckResult {
         check: 'regression',
         id: result.oracleId,
         message: `regression oracle ${result.oracleId} for ${result.requirement} failed: ${detail} — a past promise no longer holds`,
+        ...evidence(notPassed(result)),
       });
     }
   }
@@ -269,10 +338,12 @@ export function suitesCheck(
     if (!result) {
       findings.push({ check: 'suites', id: name, message: `suite ${name} returned no result` });
     } else if (result.status === 'fail') {
+      const reason = excerpt(result.output, 'end');
       findings.push({
         check: 'suites',
         id: name,
         message: `suite ${name} failed${result.message ? `: ${result.message}` : ''}`,
+        ...(reason === undefined ? {} : { reason }),
       });
     }
   }
@@ -302,6 +373,7 @@ export function reproductionCheck(baseResults: readonly OracleResult[]): CheckRe
         check: 'reproduction',
         id: result.oracleId,
         message: `reproduction oracle ${result.oracleId} for ${result.requirement} PASSES on the merge-base (${detail}) — it does not reproduce the bug (a bugfix's reproduction must fail before the fix and pass after)`,
+        ...evidence(result.targets),
       });
     }
   }
@@ -451,7 +523,9 @@ export function aggregate(
  * Plain terminal render (the rich surface is P2). One header line with the
  * verdict, one line per check with its status, and an indented line per finding
  * naming the exact id — enough for the implement inner loop to read machine-
- * parseable failures without `--json`. `label` names the judging command in the
+ * parseable failures without `--json`. The reason and location follow below it
+ * (issue #80); each line starts with `|` because a CI runner executes a log line
+ * that begins with `::`, and this text comes from the code under test. `label` names the judging command in the
  * header (`verify` by default; propose passes its own).
  */
 export function renderReport(report: VerifyReport, label = 'verify'): string {
@@ -463,10 +537,21 @@ export function renderReport(report: VerifyReport, label = 'verify'): string {
   if (report.routing) {
     lines.push(`  routing: ${report.routing.decision}`);
   }
+  // One broken build fails every test with the same long log: print it once.
+  const printed = new Map<string, string>();
   for (const check of report.checks) {
     lines.push(`  [${check.status === 'pass' ? 'PASS' : 'FAIL'}] ${check.name}`);
     for (const finding of check.findings) {
       lines.push(`      ✗ ${finding.id}: ${finding.message}`);
+      const { reason, location } = finding;
+      const details: string[] = [];
+      if (reason !== undefined) {
+        const earlier = reason.includes('\n') ? printed.get(reason) : undefined;
+        details.push(...(earlier ? [`same reason as ${earlier}`] : reason.split('\n')));
+        if (earlier === undefined) printed.set(reason, finding.id);
+      }
+      if (location !== undefined) details.push(`at ${location}`);
+      for (const detail of details) lines.push(`          | ${detail}`);
     }
   }
   // Trajectory stamp (P2-11) — advise-level, never a block. Rendered so a green

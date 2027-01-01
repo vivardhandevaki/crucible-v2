@@ -22,6 +22,7 @@
 //   npm run test:release-blockers
 
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import {
   chmodSync,
   cpSync,
@@ -65,6 +66,7 @@ const SECOND_TARGET = 'com.crucible.hello.NamedGreetingTest#greetsByNameFromSpri
 const UNIT_COMMAND = 'mvn test';
 const FAKE_EVENT_SHA = 'f'.repeat(40);
 const JVM_TIMEOUT = 900_000;
+const GUIDE = '.crucible/context/propose.md';
 
 let scratch: string;
 let env: NodeJS.ProcessEnv;
@@ -73,7 +75,15 @@ let origin: string;
 
 /** Consumer snapshots captured by the lifecycle for the independent negatives. */
 const checkpoint: Partial<
-  Record<'approved' | 'implemented' | 'archived' | 'upstreamBeforeMerge', string>
+  Record<
+    | 'approved'
+    | 'implemented'
+    | 'archived'
+    | 'upstreamBeforeMerge'
+    | 'secondImplemented'
+    | 'secondArchived',
+    string
+  >
 > = {};
 let firstBase = '';
 
@@ -174,7 +184,11 @@ function snapshot(root: string, name: string): string {
 
 interface VerifyReport {
   verdict: 'pass' | 'fail';
-  checks: { name: string; status: string; findings: { id: string; message: string }[] }[];
+  checks: {
+    name: string;
+    status: string;
+    findings: { id: string; message: string; reason?: string; location?: string }[];
+  }[];
 }
 
 function check(report: VerifyReport, name: string) {
@@ -583,6 +597,16 @@ describe('P4R-14 disposable Spring Boot/JUnit consumer lifecycle (release blocke
       expect(scaffold.artifacts.map((artifact) => artifact.path)).toContain(
         `openspec/changes/${FIRST}/decisions.md`,
       );
+      // Issue #88: every surface names the installed writing guide.
+      for (const text of [
+        ok(await crucible(repo, 'propose', FIRST), 'propose text').stdout,
+        ok(await crucible(repo, '--json', 'propose', FIRST), 'propose json').stdout,
+        agents,
+        read(repo, '.agents/skills/crucible-propose/SKILL.md'),
+        read(repo, '.claude/commands/crucible-propose.md'),
+      ]) {
+        expect(text).toContain(GUIDE);
+      }
       authorFirstProposal(repo, scaffold);
 
       const proposed = json<{ phase: string; approvalCandidates: string[] }>(
@@ -614,6 +638,12 @@ describe('P4R-14 disposable Spring Boot/JUnit consumer lifecycle (release blocke
       const redReport = json<VerifyReport>(red);
       expect(check(redReport, 'oracles').status).toBe('fail');
       expect(messages(redReport, 'oracles')).toContain(`${FIRST_TARGET}=fail`);
+      // Issue #80: the report says why, and where.
+      expect(check(redReport, 'oracles').findings[0]).toMatchObject({
+        reason: 'expected: <Hello, world!> but was: <Not implemented>',
+        location: expect.stringMatching(/^GreetingApplicationTest\.java:\d+$/) as string,
+      });
+      expect(check(redReport, 'suites').findings[0]!.reason).toContain('Not implemented');
       expect(check(redReport, 'approval').status).toBe('pass');
 
       implementFirst(repo);
@@ -707,6 +737,8 @@ describe('P4R-14 disposable Spring Boot/JUnit consumer lifecycle (release blocke
       expect(check(brokenReport, 'oracles').status).toBe('pass');
       put(repo, SERVICE, serviceSource('"Hello, world!"', '"Hello, " + name + "!"'));
 
+      checkpoint.secondImplemented = snapshot(repo, 'second-implemented');
+
       ok(await crucible(repo, 'archive', SECOND), 'second archive');
       const secondArchive = readdirSync(join(repo, 'openspec/changes/archive')).find((name) =>
         name.endsWith(SECOND),
@@ -721,6 +753,8 @@ describe('P4R-14 disposable Spring Boot/JUnit consumer lifecycle (release blocke
       const secondCi = json<CiReport>(secondPr);
       expect(secondCi.changes.map((change) => change.change)).toEqual([SECOND]);
       expect(check(secondCi.changes[0]!.report, 'regression').status).toBe('pass');
+
+      checkpoint.secondArchived = snapshot(repo, 'second-archived');
 
       // ── nothing ambient, agentic, or session-shaped participated.
       expect(existsSync(sentinel), existsSync(sentinel) ? readFileSync(sentinel, 'utf8') : '').toBe(
@@ -782,7 +816,7 @@ describe('P4R-14 disposable Spring Boot/JUnit consumer lifecycle (release blocke
       ).error;
       expect(error.code).toBe('ADAPTER_TRANSPORT');
       expect(error.message).toContain('`mvn test-compile` failed');
-      expect(error.message).toContain('GreetingService.java');
+      expect(error.message).toMatch(/GreetingService\.java:\[\d+,\d+\]/);
       // U4: the hint sends the reader to the reported project build failure.
       expect(error.hint).toMatch(/project/i);
       expect(error.hint).not.toMatch(/^The adapter is part of the TCB/);
@@ -817,6 +851,7 @@ describe('P4R-14 disposable Spring Boot/JUnit consumer lifecycle (release blocke
       expect(run.status).toBe(1);
       const report = json<VerifyReport>(run);
       expect(check(report, 'suites').status).toBe('fail');
+      expect(check(report, 'suites').findings[0]!.reason).toContain('BrokenTest.broken');
       expect(check(report, 'oracles').status).toBe('pass');
       expect(check(report, 'approval').status).toBe('pass');
     },
@@ -837,6 +872,92 @@ describe('P4R-14 disposable Spring Boot/JUnit consumer lifecycle (release blocke
       expect(run.status).not.toBe(0);
       expect(run.stdout).not.toMatch(/"verdict":\s*"pass"/);
       expect(run.stdout + run.stderr).toMatch(/mvn/);
+    },
+  );
+
+  it(
+    "the installed guide's Java example passes propose as written and its tests fail for the missing behavior (#88)",
+    { timeout: JVM_TIMEOUT },
+    async () => {
+      const repo = copy(checkpoint.approved, 'guide-example');
+      const change = 'shipping-fee';
+      const dir = join('openspec/changes', change);
+      for (const name of ['proposal.md', 'design.md', 'decisions.md']) {
+        put(repo, join(dir, name), read(repo, join('openspec/changes', FIRST, name)));
+      }
+      put(repo, join(dir, '.openspec.yaml'), 'schema: crucible\n');
+      // Each example block follows a line that names its file.
+      const files = [
+        ...read(repo, GUIDE).matchAll(/^`([^`\n]+)`:\n\n(`{3,})\w*\n([\s\S]*?)\n\2$/gm),
+      ].map(([, path, , text]) => [path!.replace('<change>', change), text! + '\n'] as const);
+      expect(files.map(([path]) => path.split('/').at(-1))).toEqual([
+        'spec.md',
+        'oracles.md',
+        'ShippingFeeTest.java',
+        'ShippingFee.java',
+      ]);
+      for (const [path, text] of files) put(repo, path, text);
+      expect(json(ok(await crucible(repo, '--json', 'propose', change), 'example'))).toMatchObject({
+        phase: 'ready-for-approval',
+      });
+
+      const tests = spawnSync('mvn', ['-q', 'test', '-Dtest=ShippingFeeTest'], {
+        cwd: repo,
+        env,
+        encoding: 'utf8',
+      });
+      expect(tests.status).not.toBe(0);
+      expect(tests.stdout).toMatch(/Tests run: 3, Failures: 1, Errors: 2/);
+
+      // Without the placeholder the test does not compile, and propose says what to add.
+      rmSync(join(repo, files[3]![0]));
+      const missing = await crucible(repo, 'propose', change);
+      expect(missing.status).toBe(3);
+      expect(missing.stderr).toContain('ShippingFee');
+      expect(missing.stderr).toMatch(/hint: .*placeholder/);
+    },
+  );
+
+  it(
+    'an edited old approved test is red although every test passes, locally and in PR verify (#73)',
+    { timeout: JVM_TIMEOUT },
+    async () => {
+      // Break the first promise and edit its approved test to match: archive re-runs
+      // verify, refuses, and names the file and the change that approved it.
+      const breakPromise = (repo: string): string => {
+        const test = read(repo, FIRST_ORACLE_TEST).replace('Hello, world!', 'Hi, world!');
+        put(repo, FIRST_ORACLE_TEST, test);
+        put(repo, SERVICE, serviceSource('"Hi, world!"', '"Hello, " + name + "!"'));
+        return test;
+      };
+      const local = copy(checkpoint.secondImplemented, 'edited-old-test');
+      breakPromise(local);
+      const refused = await crucible(local, 'archive', SECOND);
+      expect(refused.status, refused.stdout + refused.stderr).toBe(2);
+      expect(refused.stderr).toContain(FIRST_ORACLE_TEST);
+      expect(refused.stderr).toContain(`${FIRST} approved it`);
+      expect(existsSync(join(local, 'openspec/changes', SECOND))).toBe(true);
+
+      // A PR that also rewrites the archived approval to match is still refused,
+      // because the PR check reads that approval from B.
+      const rewritten = copy(checkpoint.secondArchived, 'rewritten-approval');
+      const base = git(rewritten, 'rev-parse', 'HEAD~1');
+      const entry = readdirSync(join(rewritten, 'openspec/changes/archive')).find((name) =>
+        name.endsWith(FIRST),
+      )!;
+      const approvalPath = join('openspec/changes/archive', entry, 'approval.yaml');
+      const sealed = (parseYaml(read(rewritten, approvalPath)) as { files: Record<string, string> })
+        .files[FIRST_ORACLE_TEST]!;
+      const edited = breakPromise(rewritten);
+      const forged = createHash('sha256').update(edited).digest('hex');
+      put(rewritten, approvalPath, read(rewritten, approvalPath).replace(sealed, forged));
+      const head = commitAll(rewritten, 'Edit an old test and its approval');
+      const pr = await prVerify(rewritten, base, head, 'rewritten');
+      expect(pr.status, pr.stderr + pr.stdout).toBe(1);
+      const report = json<CiReport>(pr).changes[0]!.report;
+      expect(check(report, 'regression').findings.map((f) => f.id)).toEqual(
+        expect.arrayContaining([FIRST_ORACLE_TEST, approvalPath]),
+      );
     },
   );
 

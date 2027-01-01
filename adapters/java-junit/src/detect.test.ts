@@ -32,6 +32,13 @@ describe('detect', () => {
     });
   });
 
+  it.each(['settings.gradle', 'settings.gradle.kts'])(
+    'detects a Gradle project split into modules from %s alone (issue #85)',
+    (file) => {
+      expect(detect(deps([file], true))).toMatchObject({ applicable: true, buildTool: 'gradle' });
+    },
+  );
+
   it('prefers Maven when both pom.xml and build.gradle are present', () => {
     // A deterministic pick (invariant 12); Maven wins the tie.
     expect(detect(deps(['pom.xml', 'build.gradle'], true)).buildTool).toBe('maven');

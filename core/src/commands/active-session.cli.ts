@@ -1,9 +1,24 @@
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Command } from 'commander';
 import { loadPinnedAdapterClient } from '../adapters/runtime.js';
-import { DEFAULT_CHANGE_TYPE, schemaForType } from '../changetype/changetype.js';
+import {
+  CHANGE_TYPES,
+  DEFAULT_CHANGE_TYPE,
+  parseTypeName,
+  readChangeType,
+  schemaForType,
+  type ChangeType,
+} from '../changetype/changetype.js';
 import { loadSchemaBundle } from '../changetype/schema-bundle.js';
-import { CheckFailure, preconditionError } from '../util/errors.js';
+import { collectArchivedRequirementIds } from '../regression/regression.js';
+import {
+  CheckFailure,
+  invalidInputError,
+  isCrucibleError,
+  preconditionError,
+} from '../util/errors.js';
+import { PROPOSE_GUIDE_RELPATH } from '../skills/workflow.js';
 import { renderReport } from '../verifyx/report.js';
 import { validateProposalBundle } from './bundle.js';
 import { preflightAmendment } from './amend-preflight.js';
@@ -21,7 +36,13 @@ export function registerActiveSessionCommands(program: Command): void {
     .command('propose')
     .description('Show artifact-derived proposal scaffold instructions')
     .argument('<change>', 'the change name')
-    .action(async (change: string) => writeProposalInstructions(program, change));
+    .option(
+      '--type <type>',
+      `the kind of change for a new change: ${CHANGE_TYPES.join(', ')} (default: ${DEFAULT_CHANGE_TYPE})`,
+    )
+    .action(async (change: string, options: { type?: string }) =>
+      writeProposalInstructions(program, change, options.type),
+    );
   program
     .command('implement')
     .description('Preflight the current seal and show active-session implementation instructions')
@@ -56,47 +77,43 @@ async function writeAmendmentInstructions(program: Command, change: string): Pro
   if (result.report?.verdict === 'fail') throw new CheckFailure();
 }
 
-function writeInstructions(
-  program: Command,
-  change: string,
-  action: 'propose' | 'implement',
-): void {
+function writeScaffold(program: Command, change: string, type: ChangeType): void {
   const report = status({ root: process.cwd(), change }, { readMergeBaseConfig: () => undefined });
-  const scaffold = action === 'propose' ? proposalScaffold(process.cwd(), change) : undefined;
+  const scaffold = proposalScaffold(process.cwd(), change, type);
+  const author =
+    type === 'refactor'
+      ? 'author every listed pre-approval artifact (a refactor adds no requirement and no approved test)'
+      : 'author every listed pre-approval artifact and the real oracle tests its bindings name';
   const instructions = {
-    action,
+    action: 'propose',
     change,
     phase: report.phase,
     next: report.next,
-    instruction:
-      action === 'propose'
-        ? `Create ${scaffold!.metadata.path} exactly as given, author every listed pre-approval artifact and the real oracle tests its bindings name, then run \`.crucible/bin/crucible propose ${change}\` again to validate.`
-        : 'Confirm the current seal and follow the CLI-returned implementation preflight in this active session.',
-    ...(scaffold ? { scaffold } : {}),
+    guide: PROPOSE_GUIDE_RELPATH,
+    instruction: `Read ${PROPOSE_GUIDE_RELPATH} first: it explains how to write these files and the tests. Create ${scaffold.metadata.path} exactly as given, ${author}, then run \`.crucible/bin/crucible propose ${change}\` again to validate.`,
+    scaffold,
   };
   if (program.opts().json === true) process.stdout.write(JSON.stringify(instructions) + '\n');
   else {
     process.stdout.write(`${renderStatus(report)}\n${instructions.instruction}\n`);
-    if (scaffold) {
+    process.stdout.write(
+      `  ${scaffold.metadata.path}: ${JSON.stringify(scaffold.metadata.content)}\n`,
+    );
+    for (const artifact of scaffold.artifacts) {
       process.stdout.write(
-        `  ${scaffold.metadata.path}: ${JSON.stringify(scaffold.metadata.content)}\n`,
+        `  ${artifact.path} — ${artifact.description} (template: ${artifact.template})\n`,
       );
-      for (const artifact of scaffold.artifacts) {
-        process.stdout.write(
-          `  ${artifact.path} — ${artifact.description} (template: ${artifact.template})\n`,
-        );
-      }
     }
   }
 }
 
 /**
  * P4R-13: the deterministic scaffold an active session needs to start a change.
- * Derived only from the installed default (feature) schema; it names files to
+ * Derived only from the installed schema for the change's type; it names files to
  * author and writes none of them.
  */
-function proposalScaffold(root: string, change: string) {
-  const schemaName = schemaForType(DEFAULT_CHANGE_TYPE);
+function proposalScaffold(root: string, change: string, type: ChangeType) {
+  const schemaName = schemaForType(type);
   const schemaDir = join('openspec', 'schemas', schemaName);
   const bundle = loadSchemaBundle(join(root, schemaDir, 'schema.yaml'));
   const changeRel = join('openspec', 'changes', change);
@@ -117,16 +134,48 @@ function proposalScaffold(root: string, change: string) {
 }
 
 /**
+ * A new test often names code that does not exist yet, so the build breaks before
+ * the adapter can find the test. Only propose says so: later, code is expected.
+ */
+function withPlaceholderHint(err: unknown): unknown {
+  if (!isCrucibleError(err) || err.code !== 'ADAPTER_TRANSPORT' || !/compil/i.test(err.message)) {
+    return err;
+  }
+  return invalidInputError(
+    err.code,
+    err.message,
+    'If a test uses a class or method that does not exist yet, add an empty placeholder for it (the real signature, no behavior) so the tests compile, then run propose again. ' +
+      err.hint,
+  );
+}
+
+/**
  * P4R-03: after the active session authors its files, `propose` judges the
  * schema-complete proposal and real adapter-grounded tests. It never asks where
  * a test may be created; that choice belongs to the agent and is validated only
  * after the fact by resolve.
  */
-async function writeProposalInstructions(program: Command, change: string): Promise<void> {
+async function writeProposalInstructions(
+  program: Command,
+  change: string,
+  typeName: string | undefined,
+): Promise<void> {
   const root = process.cwd();
+  const requested = typeName === undefined ? undefined : parseTypeName(typeName);
+  const changeRel = join('openspec', 'changes', change);
+  if (requested !== undefined && existsSync(join(root, changeRel))) {
+    const pinned = readChangeType(join(root, changeRel));
+    if (pinned !== requested) {
+      throw preconditionError(
+        'TYPE_MISMATCH',
+        `Change ${change} is a ${pinned} change; --type ${requested} does not match it.`,
+        `Run \`.crucible/bin/crucible propose ${change}\` without --type, or change the schema in ${join(changeRel, '.openspec.yaml')} and revise the artifacts to match.`,
+      );
+    }
+  }
   const current = status({ root, change }, { readMergeBaseConfig: () => undefined });
   if (current.phase === 'absent') {
-    writeInstructions(program, change, 'propose');
+    writeScaffold(program, change, requested ?? DEFAULT_CHANGE_TYPE);
     return;
   }
   if (current.phase === 'archived') {
@@ -146,8 +195,16 @@ async function writeProposalInstructions(program: Command, change: string): Prom
 
   const adapter = loadPinnedAdapterClient(root);
   const result = await validateProposalBundle(
-    { root, change },
-    { resolve: (targets) => adapter.resolve(targets) },
+    { root, change, archivedRequirementIds: collectArchivedRequirementIds(root) },
+    {
+      resolve: async (targets) => {
+        try {
+          return await adapter.resolve(targets);
+        } catch (err) {
+          throw withPlaceholderHint(err);
+        }
+      },
+    },
   );
   if (program.opts().json === true) process.stdout.write(JSON.stringify(result) + '\n');
   else

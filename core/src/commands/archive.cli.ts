@@ -25,6 +25,7 @@ import {
 } from '../config/enforcement.js';
 import { verify } from './verify.js';
 import { liveVerifyDeps } from './verify.cli.js';
+import { renderReport } from '../verifyx/report.js';
 
 /** Register the real `archive` subcommand on the program. */
 export function registerArchive(program: Command): void {
@@ -53,9 +54,9 @@ function liveDeps(root: string, config: EnforcementConfig): ArchiveDeps {
     resolve: (targets) => adapter.resolve(targets),
     verify: async (change) => {
       const report = await verify({ root, change, config }, liveVerifyDeps(root, undefined));
-      return { verdict: report.verdict };
+      return { verdict: report.verdict, detail: renderReport(report) };
     },
-    syncAndArchive: (change) => archiveViaOpenSpec(root, change),
+    syncAndArchive: (change, { skipSpecs }) => archiveViaOpenSpec(root, change, skipSpecs),
   };
 }
 
@@ -119,12 +120,14 @@ function parseValidation(stdout: string, stderr: string): OpenSpecValidation {
 }
 
 /**
- * Run `openspec archive <change> --yes`. A non-zero exit fails closed (invariant
+ * Run `openspec archive <change> --yes`, with `--skip-specs` for a change that has
+ * no spec delta to sync. A non-zero exit fails closed (invariant
  * 3); the core additionally verifies the change dir actually moved afterward.
  */
-function archiveViaOpenSpec(root: string, change: string): Promise<void> {
+function archiveViaOpenSpec(root: string, change: string, skipSpecs: boolean): Promise<void> {
+  const args = ['archive', change, '--yes', ...(skipSpecs ? ['--skip-specs'] : [])];
   return new Promise((resolvePromise, reject) => {
-    const child = spawn(process.execPath, [openspecExecutable(), 'archive', change, '--yes'], {
+    const child = spawn(process.execPath, [openspecExecutable(), ...args], {
       cwd: root,
       env: openspecEnvironment(),
       stdio: ['ignore', 'ignore', 'pipe'],
@@ -146,7 +149,7 @@ function archiveViaOpenSpec(root: string, change: string): Promise<void> {
         reject(
           invalidInputError(
             'ARCHIVE_FAILED',
-            `\`openspec archive ${change} --yes\` exited ${code ?? 'by signal'}${stderr ? ` — ${stderr.trim()}` : ''}.`,
+            `\`openspec ${args.join(' ')}\` exited ${code ?? 'by signal'}${stderr ? ` — ${stderr.trim()}` : ''}.`,
             'Check the OpenSpec CLI output; the change was not archived.',
           ),
         );

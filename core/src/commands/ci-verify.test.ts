@@ -11,6 +11,7 @@ import {
   type CandidateArchive,
   type CiArchiveVerificationContext,
 } from './ci-verify.js';
+import { renderCiReport } from './ci.cli.js';
 
 const B = '1'.repeat(40);
 const H = '2'.repeat(40);
@@ -153,6 +154,19 @@ describe('P4R-10B transport orchestration', () => {
     const second = await runCiVerification(partition(), deps);
     expect(first.verdict).toBe('fail');
     expect(JSON.stringify(first)).toBe(JSON.stringify(second));
+  });
+
+  it('prints what is red for a failing change, and one line for a passing one (#73)', async () => {
+    const render = async (verdict: 'pass' | 'fail') =>
+      renderCiReport(
+        await runCiVerification(partition(), {
+          changedPaths: () => [],
+          discoverArchives: () => [archive('2026-10-25-add-greeting', 'add-greeting')],
+          verifyArchive: async () => verifyReport('add-greeting', verdict),
+        }),
+      );
+    expect(await render('fail')).toMatch(/\[FAIL\] oracles\n.*ORC-x-001: red/);
+    expect(await render('pass')).not.toContain('oracles');
   });
 
   it('fails closed when H contains no new pre-PR archived change', async () => {

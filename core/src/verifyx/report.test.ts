@@ -12,6 +12,7 @@ import {
   renderReport,
   reviewCheck,
   routingFor,
+  suitesCheck,
   traceabilityCheck,
   verifyReportSchema,
   type CheckResult,
@@ -403,5 +404,152 @@ describe('aggregate + review extras (observations ride the report)', () => {
     const text = renderReport(aggregate('c', [pass], { review }));
     expect(text).toContain('observations');
     expect(text).toContain('Candidate for a new oracle: retry idempotency.');
+  });
+});
+
+// Issue #80: a red check says WHY. The evidence is display only: the verdict comes
+// from test statuses and exit codes alone.
+describe('failure reasons (issue #80)', () => {
+  const COMPARISON = 'expected: <Hello, world!> but was: <Not implemented>';
+  const failing = (targets: OracleResult['targets']): OracleResult => ({
+    oracleId: 'ORC-greeting-001',
+    requirement: 'REQ-greeting-world-1',
+    status: 'fail',
+    targets,
+  });
+  const report = (check: CheckResult) => aggregate('greet', [check]);
+
+  it.each([
+    ['oracles', oraclesCheck],
+    ['regression', regressionCheck],
+  ] as const)(
+    '%s: reason and location are separate fields, printed below the line',
+    (_n, build) => {
+      const check = build([
+        failing([
+          { target: 'T#a', status: 'fail', message: COMPARISON, location: 'GreetingTest.java:17' },
+        ]),
+      ]);
+      expect(check.findings[0]).toMatchObject({
+        reason: COMPARISON,
+        location: 'GreetingTest.java:17',
+      });
+      // The first line is what it was before; the details follow it, indented.
+      const lines = renderReport(report(check)).split('\n');
+      const at = lines.findIndex((line) => line.includes('✗ ORC-greeting-001'));
+      expect(lines[at]).toContain('T#a=fail');
+      expect(lines[at]).not.toContain(COMPARISON);
+      expect(lines.slice(at + 1)).toEqual([
+        `          | ${COMPARISON}`,
+        '          | at GreetingTest.java:17',
+      ]);
+    },
+  );
+
+  it('reproduction: whatever the adapter said about the passing run is carried too', () => {
+    const check = reproductionCheck([
+      {
+        ...failing([{ target: 'T#a', status: 'pass', message: 'ran on the old code' }]),
+        status: 'pass',
+      },
+    ]);
+    expect(check.findings[0]?.reason).toBe('ran on the old code');
+  });
+
+  it('several failing targets: every reason is kept and says which test it is from', () => {
+    const [finding] = oraclesCheck([
+      failing([
+        { target: 'T#a', status: 'fail', message: 'first' },
+        { target: 'T#ok', status: 'pass', message: 'not a reason' },
+        { target: 'T#b', status: 'error', message: 'second', location: 'T.java:9' },
+      ]),
+    ]).findings;
+    expect(finding?.reason).toBe('T#a: first\nT#b: second');
+    expect(finding?.location).toBe('T.java:9');
+  });
+
+  it('one build failure shared by several tests is printed once', () => {
+    const broken = 'build failed before tests ran (mvn exit 1):\n[ERROR] Foo.java:[3,1] expected ;';
+    const check = oraclesCheck([
+      failing([
+        { target: 'T#a', status: 'error', message: broken },
+        { target: 'T#b', status: 'error', message: broken },
+      ]),
+      { ...failing([{ target: 'U#c', status: 'error', message: broken }]), oracleId: 'ORC-x-002' },
+    ]);
+    expect(check.findings.map((f) => f.reason)).toEqual([broken, broken]);
+    const text = renderReport(report(check));
+    expect(text.split('Foo.java:[3,1]')).toHaveLength(2);
+    expect(text).toContain('| same reason as ORC-greeting-001');
+  });
+
+  it.each([[undefined], [''], ['  \n ']])(
+    'no usable message (%j) keeps the plain line',
+    (message) => {
+      const check = oraclesCheck([
+        failing([{ target: 'T#a', status: 'skip', ...(message === undefined ? {} : { message }) }]),
+      ]);
+      expect(check.findings[0]).not.toHaveProperty('reason');
+      expect(renderReport(report(check)).split('\n').at(-1)).toMatch(/T#a=skip$/);
+    },
+  );
+
+  it('cuts a very long message and says so, in the report as well as on screen', () => {
+    const many = Array.from({ length: 500 }, (_, i) => `line ${i + 1}`).join('\n');
+    for (const message of [many, 'x'.repeat(100_000)]) {
+      const [finding] = oraclesCheck([
+        failing([{ target: 'T#a', status: 'fail', message }]),
+      ]).findings;
+      expect(finding!.reason!.length).toBeLessThan(10_000);
+      expect(finding!.reason!.split('\n').length).toBeLessThanOrEqual(41);
+      expect(finding!.reason).toMatch(/shortened/);
+    }
+  });
+
+  it('a failing suite shows the END of its output; a passing one adds nothing', () => {
+    const output = Array.from({ length: 200 }, (_, i) => `line ${i + 1}`).join('\n');
+    const red = suitesCheck({ unit: 'x' }, [
+      { name: 'unit', status: 'fail', message: 'exit 1', output },
+    ]);
+    expect(red.findings[0]?.message).toBe('suite unit failed: exit 1');
+    const shown = red.findings[0]!.reason!.split('\n');
+    expect(shown[0]).toMatch(/shortened/);
+    expect(shown.slice(1)).toEqual(output.split('\n').slice(-40));
+
+    const green = suitesCheck({ unit: 'x' }, [{ name: 'unit', status: 'pass', output }]);
+    expect(green).toEqual({ name: 'suites', status: 'pass', findings: [] });
+  });
+
+  it('text from a test cannot drive the terminal or the CI runner', () => {
+    const message = '\u001b[31mred\u001b[0m\r::error::forged\u0007\n::stop-commands::x';
+    const check = oraclesCheck([failing([{ target: 'T#a', status: 'fail', message }])]);
+    expect(check.findings[0]?.reason).toBe('red\n::error::forged\n::stop-commands::x');
+    // GitHub Actions obeys a line that STARTS with `::`, even when it is indented.
+    for (const line of renderReport(report(check)).split('\n')) {
+      expect(line.trimStart().startsWith('::')).toBe(false);
+    }
+  });
+
+  it('the text never decides the verdict', () => {
+    const passing = failing([{ target: 'T#a', status: 'pass', message: 'FAIL error exit 1' }]);
+    expect(oraclesCheck([{ ...passing, status: 'pass' }]).status).toBe('pass');
+    expect(
+      oraclesCheck([failing([{ target: 'T#a', status: 'fail', message: 'PASS' }])]).status,
+    ).toBe('fail');
+  });
+
+  it('a report saved before these fields existed still loads', () => {
+    const old = {
+      change: 'greet',
+      checks: [
+        {
+          name: 'oracles',
+          status: 'fail',
+          findings: [{ check: 'oracles', id: 'ORC-greeting-001', message: 'T#a=fail' }],
+        },
+      ],
+      verdict: 'fail',
+    };
+    expect(verifyReportSchema.parse(old)).toEqual(old);
   });
 });
