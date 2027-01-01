@@ -56,6 +56,10 @@ export function renderWorkflow(): RenderedWorkflow {
 function renderOne(name: WorkflowName): string {
   const verb = name.slice('crucible-'.length);
   const command = verb === 'submit' ? `${CLI} status <change>` : `${CLI} ${verb} <change>`;
+  const proposeStep =
+    verb === 'propose'
+      ? `For propose, choose the kind of change before the first call and name it: \`${CLI} propose <change> --type feature\` when behavior is added or changed (the default when \`--type\` is left out), \`--type bugfix\` when the code breaks a promise it already made (it needs a test that fails on the old code), or \`--type refactor\` when behavior must stay exactly the same (it adds no requirement and no approved test). If you are unsure, ask the human. The CLI refuses a bundle that does not fit its type.\n`
+      : '';
   const implementStep =
     verb === 'implement'
       ? 'For implement, do not author code until its preflight confirms the current seal: author `tasks.md` first, then run `.crucible/bin/crucible verify <change>` once BEFORE editing any code and report the current-change oracle failing (skip this when the preflight omits it, as for a refactor). If a current-change oracle already passes, stop and report it to the human: it may not pin the new behavior and an amendment may be needed. If it is red, then implement code and ordinary tests, re-running verify until it is green.\n'
@@ -68,5 +72,5 @@ function renderOne(name: WorkflowName): string {
     verb === 'amend'
       ? 'For amend, revise the affected approved intent/oracle artifacts and bound tests in this active session, then re-run amend until it validates. A human must then run `.crucible/bin/crucible approve --amend <change> --approved-by <your-email>` in a terminal; do not create or edit approval.yaml.\n'
       : '';
-  return `# ${name}\n\nRun this workflow in the active agent session. Do not launch, delegate to, or\nresume another agent. Conversation text and caches have no authority.\n\n1. Inspect artifact-derived state with \`${CLI} status <change> --json\`.\n2. Run only the project-local pinned CLI command appropriate for this workflow:\n   \`${command}\`.\n3. Follow the CLI's returned scaffold or instructions, authoring only files it\n   permits, then call the CLI again for validation.\n\n${implementStep}${archiveStep}${amendStep}The CLI decides every transition from artifacts, bindings, seals, and verification\nevidence. If it refuses, report the exact instruction it gave; do not work around it.\n`;
+  return `# ${name}\n\nRun this workflow in the active agent session. Do not launch, delegate to, or\nresume another agent. Conversation text and caches have no authority.\n\n1. Inspect artifact-derived state with \`${CLI} status <change> --json\`.\n2. Run only the project-local pinned CLI command appropriate for this workflow:\n   \`${command}\`.\n3. Follow the CLI's returned scaffold or instructions, authoring only files it\n   permits, then call the CLI again for validation.\n\n${proposeStep}${implementStep}${archiveStep}${amendStep}The CLI decides every transition from artifacts, bindings, seals, and verification\nevidence. If it refuses, report the exact instruction it gave; do not work around it.\n`;
 }

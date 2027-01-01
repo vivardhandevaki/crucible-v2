@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadApproval, verifyApproval } from '../artifacts/approval.js';
 import type { ResolveFn } from '../lint/traceability.js';
+import { collectArchivedRequirementIds } from '../regression/regression.js';
 import { preconditionError } from '../util/errors.js';
 import type { VerifyReport } from '../verifyx/report.js';
 import { validateProposalBundle } from './bundle.js';
@@ -52,7 +53,12 @@ export async function preflightAmendment(
   }
 
   const validation = await validateProposalBundle(
-    { root: options.root, change: options.change, allowPostApprovalArtifacts: true },
+    {
+      root: options.root,
+      change: options.change,
+      allowPostApprovalArtifacts: true,
+      archivedRequirementIds: collectArchivedRequirementIds(options.root),
+    },
     deps,
   );
   if (validation.phase === 'ready-for-approval') {

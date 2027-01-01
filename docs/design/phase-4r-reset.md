@@ -100,6 +100,15 @@ action from files alone; it runs no adapter and reads no cache.
 | `archived` | no active directory; `openspec/changes/archive/<YYYY-MM-DD>-<change>/` exists (the lexically last one if several) | none; the report names the archive directory |
 
 An active directory always wins over an archived one of the same name.
+
+*Issue #77 amendment (kinds of change):* "the bundle parses" means by the rule
+for the change's own type: a feature needs new requirements, a bugfix or a
+refactor does not.  `propose <change> --type feature|bugfix|refactor` returns the
+scaffold of that type's schema, `feature` when omitted.  An unknown type is
+invalid input (exit 3), and a type that differs from an existing change's pin is
+refused (exit 2).  `propose` and `amend` accept a test bound to a requirement
+that an earlier change archived.  Rationale: `status` demanded new requirements
+from every change, so bugfixes and refactors could not pass `propose`.
 Rationale: a green `verify` leaves no artifact and a cache cannot decide
 (invariants 1, 12), so `status` points at `archive`, which re-runs `verify`
 and refuses red with `VERIFY_RED` naming `verify`; a premature suggestion
@@ -288,6 +297,13 @@ the archive directory, and suggests no further Crucible step (§3), and
 `propose <change>` refuses the archived name and asks for a new one.
 Rationale: reporting `absent` and suggesting `propose` (U13) invited a second
 change under a name the archive already holds.
+
+*Issue #77 amendment:* a bugfix or refactor with no spec delta has nothing to
+sync, so archive skips OpenSpec's strict delta validation, which always wants a
+new requirement, and moves the directory with OpenSpec's own `--skip-specs`.
+Every Crucible check in step 1 still runs, and the move is still undone on any
+failure.  A feature, or any change that carries a spec delta, is validated and
+synced as before.
 
 ## 9. Distribution and adapters
 

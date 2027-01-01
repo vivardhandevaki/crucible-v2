@@ -87,6 +87,8 @@ you review and approve.
 1. **Propose.** Ask the agent to use `crucible-propose` for a change name such as
    `greet-world`, describing the intent. It authors the proposal, specs, design and
    oracles, then validates them through `.crucible/bin/crucible propose greet-world`.
+   For a bug fix or a clean-up, the agent starts the change with `--type bugfix` or
+   `--type refactor`, which ask for fewer documents.
 2. **Approve — you, in a separate terminal.** Read the artifacts, then seal them:
 
    ```bash

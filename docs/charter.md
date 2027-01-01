@@ -274,7 +274,7 @@ Three rules keep the table honest: a risk-glob match always dominates (a "trivia
 
 ## Change Types — Schema Templates
 
-The Crucible schema bundle ships change *types*, each with its own artifact sequence and verify rules: **`feature`** (full bundle), **`bugfix`** (slim proposal + **mandatory reproduction oracle** + a red-on-base/green-on-fix verify rule: the new test must *fail* on the pre-fix commit and *pass* on the fix — CI-checked, no honor system), **`refactor`** (thin bundle; no spec delta permitted). `crucible propose` infers the type from the description and says so; `--type` overrides.
+The Crucible schema bundle ships change *types*, each with its own artifact sequence and verify rules: **`feature`** (full bundle), **`bugfix`** (slim proposal + **mandatory reproduction oracle** + a red-on-base/green-on-fix verify rule: the new test must *fail* on the pre-fix commit and *pass* on the fix — CI-checked, no honor system), **`refactor`** (thin bundle; no spec delta permitted). The active agent chooses the type with `crucible propose <change> --type feature|bugfix|refactor` (`feature` when omitted); the change's `.openspec.yaml` pins it, and every command judges the bundle by the rules of its own type, so a wrong choice is refused, never trusted. A bugfix may bind its test to an existing requirement, so it needs no new one.
 
 ## State and Audit in Phase 4R
 
@@ -579,9 +579,9 @@ $ crucible status
 ## Example 2 — Pure refactor: "Extract retry logic into a shared module"
 
 ```
-$ crucible propose "extract duplicated retry logic from payment + email clients into shared util"
+$ crucible propose extract-retry-util --type refactor
 ```
-Type infers to `refactor`: **no behavior change → no spec delta → no new oracles.** The bundle is thin (one-paragraph proposal + short design note); tier computes to *trivial*. Approve takes a minute: "moving code, promising nothing new."
+The type is `refactor`: **no behavior change → no spec delta → no new oracles.** The bundle is thin (one-paragraph proposal + short design note); tier computes to *trivial*. Approve takes a minute: "moving code, promising nothing new."
 
 The correctness criterion *is the accumulated regression suite*: every past oracle must still pass with the spec untouched. Trivial tier skipped *authoring ceremony*, not *executed checks* — CI runs the full regression suite, static suite, and reviewer as always. If the refactor subtly changes retry timing some past oracle pinned → red, routed back. The tier claim is safe against gaming: recomputed from the diff at approve, implement, and CI (a "trivial" claim touching `payments/**` fails). Honest residual: behavior no past oracle ever pinned can drift — a coverage gap for the ratchet.
 

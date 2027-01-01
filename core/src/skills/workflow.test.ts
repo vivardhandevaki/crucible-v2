@@ -52,6 +52,15 @@ describe('P4R-02 generated active-session workflow', () => {
     }
   });
 
+  it('the propose skill explains how to choose the kind of change (#77)', () => {
+    const workflow = renderWorkflow();
+    for (const body of [workflow.codex['crucible-propose'], workflow.claude['crucible-propose']]) {
+      for (const type of ['feature', 'bugfix', 'refactor']) {
+        expect(body).toContain(`--type ${type}\``);
+      }
+    }
+  });
+
   it('the archive skill says the archive directory date is UTC (U18)', () => {
     const workflow = renderWorkflow();
     for (const body of [workflow.codex['crucible-archive'], workflow.claude['crucible-archive']]) {

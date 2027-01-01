@@ -13,7 +13,7 @@ import { loadSchemaBundle } from '../changetype/schema-bundle.js';
 import type { ResolveFn } from '../lint/traceability.js';
 import { collectArchivedRequirementIds } from '../regression/regression.js';
 import { isCrucibleError, invalidInputError, preconditionError } from '../util/errors.js';
-import { validateProposalBundle } from './bundle.js';
+import { gatherTypeFacts, requiresSpecDelta, validateProposalBundle } from './bundle.js';
 
 /** Parsed `openspec validate --strict --json` verdict. */
 export interface OpenSpecValidation {
@@ -41,8 +41,9 @@ export interface ArchiveDeps {
   /**
    * Exactly one supported-OpenSpec operation that syncs specs and moves the
    * complete change directory. The core supplies rollback around this edge.
+   * `skipSpecs` is set only for a change that needs no new requirements and has none.
    */
-  syncAndArchive: (change: string) => Promise<void>;
+  syncAndArchive: (change: string, options: { skipSpecs: boolean }) => Promise<void>;
 }
 
 export interface ArchiveOptions {
@@ -144,7 +145,11 @@ export async function archive(options: ArchiveOptions, deps: ArchiveDeps): Promi
     );
   }
 
-  const validation = await deps.validate(change);
+  // OpenSpec's strict check always wants a new requirement, so it has nothing to
+  // judge in a bug fix or refactor that carries none (issue #77). Every Crucible
+  // check above and the verification below still run.
+  const skipSpecs = !requiresSpecDelta(type) && !gatherTypeFacts(changeDir, []).specDelta;
+  const validation = skipSpecs ? { valid: true, issues: [] } : await deps.validate(change);
   if (!validation.valid) {
     const detail = validation.issues.length > 0 ? ` — ${validation.issues.join('; ')}` : '';
     throw invalidInputError(
@@ -182,7 +187,7 @@ export async function archive(options: ArchiveOptions, deps: ArchiveDeps): Promi
     join(root, 'openspec', 'specs'),
     join(root, 'openspec', 'changes', 'archive'),
     async () => {
-      await deps.syncAndArchive(change);
+      await deps.syncAndArchive(change, { skipSpecs });
       if (
         existsSync(changeDir) ||
         !existsSync(archivedDir) ||
