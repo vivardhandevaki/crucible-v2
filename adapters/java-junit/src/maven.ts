@@ -21,6 +21,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { buildCommand } from './build-command.js';
 import {
   buildFailureResults,
   clearReports,
@@ -48,7 +49,7 @@ export interface MavenRunOptions {
   cwd: string;
   /** Targets to run, `com.acme.FooTest#bar`, in wire order. */
   targets: string[];
-  /** The `mvn` executable (default `"mvn"`). */
+  /** The Maven command (default: the project's `./mvnw`, else `mvn`). */
   mvnBin?: string;
 }
 
@@ -67,19 +68,20 @@ export function runMaven(opts: MavenRunOptions): RunResult[] {
     'test',
     `-Dtest=${buildSelector(opts.targets)}`,
   ];
-  const proc = spawnSync(opts.mvnBin ?? 'mvn', args, {
+  const mvnBin = opts.mvnBin ?? buildCommand('maven', opts.cwd);
+  const proc = spawnSync(mvnBin, args, {
     cwd: opts.cwd,
     encoding: 'utf8',
     maxBuffer: MAX_BUFFER,
   });
-  if (proc.error) throw new WireError(`could not spawn \`mvn\`: ${proc.error.message}`);
+  if (proc.error) throw new WireError(`could not spawn \`${mvnBin}\`: ${proc.error.message}`);
 
   const cases = readReports(reportsDir);
   // Compile / build failure before Surefire ran: no reports AND a non-zero exit.
   // (No matching tests with a zero exit is NOT this case — those become per-target
   // `error` below, which is the honest "not found / not executed" outcome.)
   if (cases.size === 0 && proc.status !== 0) {
-    return buildFailureResults(opts.targets, 'mvn', proc.status, proc.stdout, proc.stderr);
+    return buildFailureResults(opts.targets, mvnBin, proc.status, proc.stdout, proc.stderr);
   }
   return opts.targets.map((target) => toRunResult(target, cases));
 }
@@ -102,7 +104,7 @@ export function resolveMaven(opts: MavenResolveOptions): ResolveResult[] {
   // One Maven launch answers everything (U5): compile, then the effective model
   // (test source/output roots) and the test classpath, in that order. Maven pays
   // its JVM start-up and project-model cost once instead of four times.
-  const model = queryMavenResolveModel(opts.cwd, opts.mvnBin ?? 'mvn');
+  const model = queryMavenResolveModel(opts.cwd, opts.mvnBin ?? buildCommand('maven', opts.cwd));
   const classpath = assembleTestClasspath(
     parseMavenTestOutputDirectories(opts.cwd, model.effectivePom),
     model.dependencyClasspath,
@@ -159,10 +161,10 @@ function queryMavenResolveModel(cwd: string, mvnBin: string): MavenResolveModel 
       ],
       { cwd, encoding: 'utf8', maxBuffer: MAX_BUFFER },
     );
-    if (proc.error) throw new WireError(`could not spawn \`mvn\`: ${proc.error.message}`);
+    if (proc.error) throw new WireError(`could not spawn \`${mvnBin}\`: ${proc.error.message}`);
     if (proc.status !== 0) {
       throw new WireError(
-        `\`mvn test-compile\` failed (exit ${String(proc.status)}); cannot resolve targets:\n${logTail(proc.stdout, proc.stderr)}`,
+        `\`${mvnBin} test-compile\` failed (exit ${String(proc.status)}); cannot resolve targets:\n${logTail(proc.stdout, proc.stderr)}`,
       );
     }
     return {

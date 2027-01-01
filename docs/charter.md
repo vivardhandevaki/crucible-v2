@@ -411,7 +411,7 @@ Adapters are **separate executables speaking JSON over stdin/stdout** — langua
 
 Per-verb complexity, honestly graded for the JVM:
 
-- **`detect`** — trivial: file existence + Maven-vs-Gradle pick.
+- **`detect`** — trivial: file existence + Maven-vs-Gradle pick. A project's own wrapper (`./mvnw`, `./gradlew`) is used for every build call when it exists, otherwise the installed tool; a wrapper that cannot be executed is an error, never a fallback to another version.
 - **`run`** — easy: execute with test filters (`gradle test --tests ...` / Surefire `-Dtest=...`), parse the JUnit XML reports both tools emit natively, translate to the normalized JSON.
 - **`resolve`** — the one honest wrinkle: the JVM lacks pytest-style `--collect-only` ergonomics, so the adapter bundles a small helper (~100 lines) on the JUnit Platform Launcher API — the official discovery mechanism — to enumerate tests without executing. Discovery is where ecosystems differ most; `resolve` exists as its own verb precisely to quarantine that difference inside the adapter.
 - **`scope`** — skipped for v2.0 (optional in the protocol): local verify runs the full regression suite instead — slower local loop, zero correctness cost, CI is full-suite anyway. Add module-level diff mapping later when suite size hurts.

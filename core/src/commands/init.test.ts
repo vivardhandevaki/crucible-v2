@@ -110,6 +110,8 @@ describe('init — fresh repo → complete working setup', () => {
 });
 
 describe('init — idempotent re-run (diff-and-confirm, no silent overwrite)', () => {
+  const SETTINGS = join('.crucible', 'settings.yaml');
+
   it('a second run changes nothing and never asks to overwrite', async () => {
     await init({ root: scratch, answers: ANSWERS }, { confirmOverwrite: confirmNever });
     const before = read('crucible.yaml');
@@ -125,27 +127,37 @@ describe('init — idempotent re-run (diff-and-confirm, no silent overwrite)', (
 
   it('a conflicting existing file is skipped when confirm says no — no silent overwrite', async () => {
     await init({ root: scratch, answers: ANSWERS }, { confirmOverwrite: confirmNever });
-    writeFileSync(join(scratch, 'crucible.yaml'), '# hand-edited\n', 'utf8');
+    writeFileSync(join(scratch, SETTINGS), '# hand-edited\n', 'utf8');
     const confirm = vi.fn<ConfirmOverwrite>(() => false);
 
     const report = await init({ root: scratch, answers: ANSWERS }, { confirmOverwrite: confirm });
 
-    expect(confirm).toHaveBeenCalledWith('crucible.yaml', expect.any(String), expect.any(String));
-    expect(kindOf(report, 'crucible.yaml')).toBe('skipped');
-    expect(read('crucible.yaml')).toBe('# hand-edited\n'); // untouched
+    expect(confirm).toHaveBeenCalledWith(SETTINGS, expect.any(String), expect.any(String));
+    expect(kindOf(report, SETTINGS)).toBe('skipped');
+    expect(read(SETTINGS)).toBe('# hand-edited\n'); // untouched
   });
 
   it('a conflicting existing file is replaced only when confirm says yes', async () => {
     await init({ root: scratch, answers: ANSWERS }, { confirmOverwrite: confirmNever });
-    writeFileSync(join(scratch, 'crucible.yaml'), '# hand-edited\n', 'utf8');
+    writeFileSync(join(scratch, SETTINGS), '# hand-edited\n', 'utf8');
 
     const report = await init(
       { root: scratch, answers: ANSWERS },
       { confirmOverwrite: () => true },
     );
 
-    expect(kindOf(report, 'crucible.yaml')).toBe('updated');
-    expect(read('crucible.yaml')).toContain('unit: "npm test"');
+    expect(kindOf(report, SETTINGS)).toBe('updated');
+    expect(read(SETTINGS)).toContain('provider: codex');
+  });
+
+  it('never rewrites an existing crucible.yaml, and never asks to (issue #86)', async () => {
+    const mine = 'adapters: {}\nsuites: { unit: "mvn verify" }\n';
+    writeFileSync(join(scratch, 'crucible.yaml'), mine, 'utf8');
+    const confirm = vi.fn<ConfirmOverwrite>(() => true);
+    const report = await init({ root: scratch, answers: ANSWERS }, { confirmOverwrite: confirm });
+    expect(read('crucible.yaml')).toBe(mine);
+    expect(kindOf(report, 'crucible.yaml')).toBe('skipped');
+    expect(confirm.mock.calls.map(([path]) => path)).not.toContain('crucible.yaml');
   });
 });
 
@@ -210,6 +222,15 @@ describe('init — adapter detection (CLI edge)', () => {
   it('a Gradle tree → java-junit + gradle test', () => {
     writeFileSync(join(scratch, 'build.gradle.kts'), '\n', 'utf8');
     expect(detectAnswers(scratch).unitCommand).toBe('gradle test');
+  });
+
+  it.each([
+    ['pom.xml', 'mvnw', './mvnw test'],
+    ['build.gradle', 'gradlew', './gradlew test'],
+  ])('%s with its wrapper %s → %s (issue #86)', (buildFile, wrapper, command) => {
+    writeFileSync(join(scratch, buildFile), '<project/>\n', 'utf8');
+    writeFileSync(join(scratch, wrapper), '#!/bin/sh\n', 'utf8');
+    expect(detectAnswers(scratch).unitCommand).toBe(command);
   });
 
   it('an unrecognized tree fails instead of installing the conformance-only stub', () => {

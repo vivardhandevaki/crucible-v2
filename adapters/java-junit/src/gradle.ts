@@ -22,6 +22,7 @@
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 
+import { buildCommand } from './build-command.js';
 import {
   buildFailureResults,
   clearReports,
@@ -43,7 +44,7 @@ export interface GradleRunOptions {
   cwd: string;
   /** Targets to run, `com.acme.FooTest#bar`, in wire order. */
   targets: string[];
-  /** The `gradle` executable (default `"gradle"`). */
+  /** The Gradle command (default: the project's `./gradlew`, else `gradle`). */
   gradleBin?: string;
 }
 
@@ -57,12 +58,13 @@ export function runGradle(opts: GradleRunOptions): RunResult[] {
   clearReports(reportsDir);
 
   const args = ['test', '--rerun-tasks', '-q', '--console=plain', ...buildTestArgs(opts.targets)];
-  const proc = spawnSync(opts.gradleBin ?? 'gradle', args, {
+  const gradleBin = opts.gradleBin ?? buildCommand('gradle', opts.cwd);
+  const proc = spawnSync(gradleBin, args, {
     cwd: opts.cwd,
     encoding: 'utf8',
     maxBuffer: MAX_BUFFER,
   });
-  if (proc.error) throw new WireError(`could not spawn \`gradle\`: ${proc.error.message}`);
+  if (proc.error) throw new WireError(`could not spawn \`${gradleBin}\`: ${proc.error.message}`);
 
   const cases = readReports(reportsDir);
   // No reports AND a non-zero exit: either a compile error before the test task,
@@ -71,7 +73,7 @@ export function runGradle(opts: GradleRunOptions): RunResult[] {
   // (A mix where SOME filter matches runs those and leaves the unmatched ones
   // unreported → per-target `error` below — the honest "not found" outcome.)
   if (cases.size === 0 && proc.status !== 0) {
-    return buildFailureResults(opts.targets, 'gradle', proc.status, proc.stdout, proc.stderr);
+    return buildFailureResults(opts.targets, gradleBin, proc.status, proc.stdout, proc.stderr);
   }
   return opts.targets.map((target) => toRunResult(target, cases));
 }
@@ -91,29 +93,27 @@ export function resolveGradle(opts: GradleResolveOptions): ResolveResult[] {
   // Compile only (`testClasses`, never `test`): resolve is discovery, it must not
   // execute a test body (the P3-03 canary guarantee). A compile failure is fail-
   // closed: without classes we cannot honestly classify, so we refuse.
-  const proc = spawnSync(opts.gradleBin ?? 'gradle', ['testClasses', '-q', '--console=plain'], {
+  const gradleBin = opts.gradleBin ?? buildCommand('gradle', opts.cwd);
+  const proc = spawnSync(gradleBin, ['testClasses', '-q', '--console=plain'], {
     cwd: opts.cwd,
     encoding: 'utf8',
     maxBuffer: MAX_BUFFER,
   });
-  if (proc.error) throw new WireError(`could not spawn \`gradle\`: ${proc.error.message}`);
+  if (proc.error) throw new WireError(`could not spawn \`${gradleBin}\`: ${proc.error.message}`);
   if (proc.status !== 0) {
     throw new WireError(
-      `\`gradle testClasses\` failed (exit ${String(proc.status)}); cannot resolve targets:\n${logTail(proc.stdout, proc.stderr)}`,
+      `\`${gradleBin} testClasses\` failed (exit ${String(proc.status)}); cannot resolve targets:\n${logTail(proc.stdout, proc.stderr)}`,
     );
   }
 
-  const classpath = gradleTestClasspath({
-    cwd: opts.cwd,
-    ...(opts.gradleBin ? { gradleBin: opts.gradleBin } : {}),
-  });
+  const classpath = gradleTestClasspath({ cwd: opts.cwd, gradleBin });
   const classified = invokeResolve({
     jarPath: opts.jarPath,
     classpath,
     targets: opts.targets,
     ...(opts.javaBin !== undefined ? { javaBin: opts.javaBin } : {}),
   });
-  const sourceRoots = gradleTestSourceRoots(opts.cwd, opts.gradleBin);
+  const sourceRoots = gradleTestSourceRoots(opts.cwd, gradleBin);
   // Fold the helper's three-way classification to the frozen wire (design §2):
   // `unsupported` (parameterized / dynamic templates) → `missing`, which fails
   // closed at propose time per the addressable-subset rule (invariant 11).

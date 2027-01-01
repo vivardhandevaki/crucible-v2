@@ -73,7 +73,7 @@ function queryEffectivePom(cwd: string, mvnBin: string, purpose: string): string
     if (proc.error) throw new WireError(`could not spawn \`${mvnBin}\`: ${proc.error.message}`);
     if (proc.status !== 0) {
       throw new WireError(
-        `\`mvn help:effective-pom\` failed (exit ${String(proc.status)}); ${purpose}`,
+        `\`${mvnBin} help:effective-pom\` failed (exit ${String(proc.status)}); ${purpose}`,
       );
     }
     return readFileSync(effectivePom, 'utf8');
@@ -112,7 +112,7 @@ export function gradleTestSourceRoots(cwd: string, gradleBin = 'gradle'): string
     if (proc.error) throw new WireError(`could not spawn \`${gradleBin}\`: ${proc.error.message}`);
     if (proc.status !== 0) {
       throw new WireError(
-        `\`gradle cruciblePrintTestSourceRoots\` failed (exit ${String(proc.status)}); cannot ground target files`,
+        `\`${gradleBin} cruciblePrintTestSourceRoots\` failed (exit ${String(proc.status)}); cannot ground target files`,
       );
     }
     const roots = proc.stdout

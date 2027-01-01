@@ -50,6 +50,7 @@ import {
   rubricIds,
   type RubricLine,
 } from '../review/rubric.js';
+import { detectBuildTool } from './build-tool.js';
 import {
   OPENSPEC_COMPATIBLE_RANGE,
   OPENSPEC_TESTED_VERSION,
@@ -118,6 +119,8 @@ export interface DoctorReport {
   findings: DoctorFinding[];
   /** Per-finding outcome after the confirm pass. */
   results: DoctorResult[];
+  /** The build command a java-junit project is judged with, and its fix if it is blocked. */
+  buildCommand?: string;
 }
 
 /** The injected decision edge: apply this finding's fix? Consulted only for
@@ -167,7 +170,16 @@ export async function doctor(options: DoctorOptions, deps: DoctorDeps): Promise<
       results.push({ id: finding.id, resolution: 'skipped' });
     }
   }
-  return { findings, results };
+  const buildCommand = javaBuildCommand(root);
+  return { findings, results, ...(buildCommand !== undefined ? { buildCommand } : {}) };
+}
+
+/** Which Maven or Gradle the adapter will use (issue #86); information, never a finding. */
+function javaBuildCommand(root: string): string | undefined {
+  if (!('java-junit' in loadEnforcementConfig(root).adapters)) return undefined;
+  const tool = detectBuildTool(root);
+  if (tool?.blockedWrapper === undefined) return tool?.command;
+  return `${tool.command} — it cannot be executed; run \`chmod +x ${tool.blockedWrapper}\` and commit it`;
 }
 
 /** Fail closed (exit 2) unless `crucible.yaml` — init's first-written file — is

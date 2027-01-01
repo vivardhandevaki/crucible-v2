@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CI_TEMPLATE_PATH } from '@crucible/ci-templates';
@@ -118,6 +118,30 @@ describe('doctor — a clean install is healthy', () => {
   it('fails closed (exit 2) on an un-initialized repo, pointing at init', async () => {
     await expect(doctor({ root: scratch }, { confirmFix: confirmNever })).rejects.toSatisfy(
       (e: unknown) => isCrucibleError(e) && e.exit === 2 && /init/.test(e.hint),
+    );
+  });
+});
+
+describe('doctor — which build command will be used (issue #86)', () => {
+  it.each([
+    ['pom.xml', 'mvnw', 'mvn'],
+    ['build.gradle', 'gradlew', 'gradle'],
+  ])('%s: the wrapper %s when there is one, else %s', async (buildFile, wrapper, installed) => {
+    await initWithPinnedAdapter();
+    write(buildFile, '<project/>\n');
+    const shown = async () =>
+      (await doctor({ root: scratch }, { confirmFix: () => false })).buildCommand;
+    expect(await shown()).toBe(installed);
+    write(wrapper, '#!/bin/sh\n');
+    expect(await shown()).toContain(`chmod +x ${wrapper}`);
+    chmodSync(join(scratch, wrapper), 0o755);
+    expect(await shown()).toBe(`./${wrapper}`);
+  });
+
+  it('says nothing for a project judged by another adapter', async () => {
+    await initClean();
+    expect((await doctor({ root: scratch }, { confirmFix: confirmNever })).buildCommand).toBe(
+      undefined,
     );
   });
 });

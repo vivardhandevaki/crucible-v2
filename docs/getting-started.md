@@ -14,7 +14,7 @@ Everything here is checked against the real CLI by `core/test/getting-started-do
 | Node 22 | runs the Crucible release |
 | Git, with a commit on `main` and an upstream remote | changes live on branches; CI judges a PR against its base |
 | An agent: Codex or Claude Code | writes the artifacts and the code through the generated skills |
-| For Java/JUnit projects: JDK 17+ and Maven (or Gradle) | the `java-junit` adapter drives your build tool |
+| For Java/JUnit projects: JDK 17+ and Maven (or Gradle) | the `java-junit` adapter drives your build tool; a project with its own `mvnw` or `gradlew` needs no installed one |
 
 Crucible never authenticates or launches your agent. Open it yourself in the project.
 
@@ -42,7 +42,8 @@ node <crucible-repo>/core/package/crucible.mjs init
 ```
 
 `init` is interactive: it detects your build tool and offers the matching adapter and unit
-command (for a Maven project, `java-junit` and `mvn test`). For a non-interactive run,
+command (for a Maven project, `java-junit` and `./mvnw test`, or `mvn test` without a
+wrapper). For a non-interactive run,
 accept the detected defaults with `--yes`, or name the unit command yourself:
 
 ```bash
@@ -64,7 +65,8 @@ Commit all of it and push `main`. From now on the project runs **only** its own 
 .crucible/bin/crucible status my-change
 ```
 
-`init` is idempotent: re-running it shows a diff and asks before overwriting anything.
+`init` is idempotent: re-running it shows a diff and asks before overwriting
+anything, and it never rewrites an existing `crucible.yaml`.
 
 ### One optional step: the base for bugfixes
 

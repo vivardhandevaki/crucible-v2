@@ -356,6 +356,16 @@ CLI hint and `status` next-action, and a non-zero adapter exit's hint points at
 the adapter's reported cause (often a project build failure) rather than
 presuming the judge is broken; the failure remains fail-closed.
 
+*Issue #86 amendment (the project's wrapper):* the java-junit adapter drives the
+build with `./mvnw` or `./gradlew` from the project root when it exists, else with
+the installed `mvn` or `gradle`, and uses that one command for finding tests,
+running them, and reading the project model.  A wrapper without execute
+permission fails closed with the `chmod` to run.  `init` writes the matching unit
+command into a new `crucible.yaml` and never rewrites an existing one; `doctor`
+shows the command.  Rationale: the wrapper pins the build-tool version, so an
+installed one could judge a different build than the project's own.  A wrapper from
+H gives a PR no new power: H's build file already runs code in the same process.
+
 Framework core never imports a test framework.  Adapters remain separate JSON
 executables.  The P4 Maven/Gradle dependency-backed discovery fix may be ported
 only through the java-junit task's focused conformance, failure, no-test-

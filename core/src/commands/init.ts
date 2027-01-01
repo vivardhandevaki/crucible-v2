@@ -178,7 +178,9 @@ export async function init(options: InitOptions, deps: InitDeps): Promise<InitRe
   };
 
   // 1. Enforcement config, rendered from the shipped reference shape + answers.
-  await writeFullFile(root, 'crucible.yaml', renderCrucibleYaml(answers), deps, apply);
+  // An existing one is the project's own policy, so init never rewrites it (#86).
+  const keepConfig: InitDeps = { confirmOverwrite: () => false };
+  await writeFullFile(root, 'crucible.yaml', renderCrucibleYaml(answers), keepConfig, apply);
 
   // 1.5. Install + pin the detected first-party adapter package. The package
   // bytes and lockfile use init's existing diff-and-confirm edge on re-run.
