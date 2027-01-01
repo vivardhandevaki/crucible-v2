@@ -22,6 +22,9 @@ export interface RenderedWorkflow {
 
 const CLI = '.crucible/bin/crucible';
 
+/** The installed guide for writing requirements and tests (issue #88). */
+export const PROPOSE_GUIDE_RELPATH = '.crucible/context/propose.md';
+
 /**
  * Codex skill discovery requires `name` (equal to the directory) and a
  * non-empty single-line `description` in SKILL.md frontmatter (P4R-14A).
@@ -58,7 +61,7 @@ function renderOne(name: WorkflowName): string {
   const command = verb === 'submit' ? `${CLI} status <change>` : `${CLI} ${verb} <change>`;
   const proposeStep =
     verb === 'propose'
-      ? `For propose, choose the kind of change before the first call and name it: \`${CLI} propose <change> --type feature\` when behavior is added or changed (the default when \`--type\` is left out), \`--type bugfix\` when the code breaks a promise it already made (it needs a test that fails on the old code), or \`--type refactor\` when behavior must stay exactly the same (it adds no requirement and no approved test). If you are unsure, ask the human. The CLI refuses a bundle that does not fit its type.\n`
+      ? `For propose, read \`${PROPOSE_GUIDE_RELPATH}\` in full before you write anything: it explains how to write the requirements and the tests the human will approve.\n\nChoose the kind of change before the first call and name it: \`${CLI} propose <change> --type feature\` when behavior is added or changed (the default when \`--type\` is left out), \`--type bugfix\` when the code breaks a promise it already made (it needs a test that fails on the old code), or \`--type refactor\` when behavior must stay exactly the same (it adds no requirement and no approved test). If you are unsure, ask the human. The CLI refuses a bundle that does not fit its type.\n`
       : '';
   const implementStep =
     verb === 'implement'

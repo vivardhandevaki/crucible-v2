@@ -12,7 +12,13 @@ import {
 } from '../changetype/changetype.js';
 import { loadSchemaBundle } from '../changetype/schema-bundle.js';
 import { collectArchivedRequirementIds } from '../regression/regression.js';
-import { CheckFailure, preconditionError } from '../util/errors.js';
+import {
+  CheckFailure,
+  invalidInputError,
+  isCrucibleError,
+  preconditionError,
+} from '../util/errors.js';
+import { PROPOSE_GUIDE_RELPATH } from '../skills/workflow.js';
 import { renderReport } from '../verifyx/report.js';
 import { validateProposalBundle } from './bundle.js';
 import { preflightAmendment } from './amend-preflight.js';
@@ -83,7 +89,8 @@ function writeScaffold(program: Command, change: string, type: ChangeType): void
     change,
     phase: report.phase,
     next: report.next,
-    instruction: `Create ${scaffold.metadata.path} exactly as given, ${author}, then run \`.crucible/bin/crucible propose ${change}\` again to validate.`,
+    guide: PROPOSE_GUIDE_RELPATH,
+    instruction: `Read ${PROPOSE_GUIDE_RELPATH} first: it explains how to write these files and the tests. Create ${scaffold.metadata.path} exactly as given, ${author}, then run \`.crucible/bin/crucible propose ${change}\` again to validate.`,
     scaffold,
   };
   if (program.opts().json === true) process.stdout.write(JSON.stringify(instructions) + '\n');
@@ -124,6 +131,22 @@ function proposalScaffold(root: string, change: string, type: ChangeType) {
         requires: artifact.requires,
       })),
   };
+}
+
+/**
+ * A new test often names code that does not exist yet, so the build breaks before
+ * the adapter can find the test. Only propose says so: later, code is expected.
+ */
+function withPlaceholderHint(err: unknown): unknown {
+  if (!isCrucibleError(err) || err.code !== 'ADAPTER_TRANSPORT' || !/compil/i.test(err.message)) {
+    return err;
+  }
+  return invalidInputError(
+    err.code,
+    err.message,
+    'If a test uses a class or method that does not exist yet, add an empty placeholder for it (the real signature, no behavior) so the tests compile, then run propose again. ' +
+      err.hint,
+  );
 }
 
 /**
@@ -173,7 +196,15 @@ async function writeProposalInstructions(
   const adapter = loadPinnedAdapterClient(root);
   const result = await validateProposalBundle(
     { root, change, archivedRequirementIds: collectArchivedRequirementIds(root) },
-    { resolve: (targets) => adapter.resolve(targets) },
+    {
+      resolve: async (targets) => {
+        try {
+          return await adapter.resolve(targets);
+        } catch (err) {
+          throw withPlaceholderHint(err);
+        }
+      },
+    },
   );
   if (program.opts().json === true) process.stdout.write(JSON.stringify(result) + '\n');
   else

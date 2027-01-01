@@ -290,6 +290,7 @@ The Crucible schema bundle ships change *types*, each with its own artifact sequ
 ## Agent Skill Surfaces
 
 - `init` renders one provider-neutral workflow definition into supported Codex, Claude Code, and later tool-specific skills/commands. These wrappers drive the project-local pinned CLI inside the already-active session.
+- `init` also installs the guide for writing requirements and tests, `.crucible/context/propose.md`, with one example in the project's own test convention. The propose skill, the managed `AGENTS.md` block and the `propose` scaffold all name it. It is steering, not a gate.
 - The CLI supplies deterministic scaffolding, artifact instructions, status, validation, sealing, verification, and archive operations. It never invokes an agent binary.
 - Skill text and conversation history are convenience surfaces. Hash-covered artifacts and CLI judgment remain the authority.
 

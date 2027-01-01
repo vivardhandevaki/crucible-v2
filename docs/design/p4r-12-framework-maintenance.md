@@ -49,7 +49,10 @@ files, product code, and tests — is outside the set and can never be written b
 it. Managed bytes are a pure function of the packaged release: the release
 directory as packaged, its lock, and the launcher bytes the running (old)
 framework renders. Updating the generated skills or other `init` surfaces is a
-separate, ordinary reviewed edit, not part of the judge transition.
+separate, ordinary reviewed edit, not part of the judge transition: after the
+maintenance PR merges, re-running `.crucible/bin/crucible init` from the new pin
+renders them again and asks before it replaces each file.  `framework update`
+prints that next step (issue #88).
 
 ## Local transaction
 

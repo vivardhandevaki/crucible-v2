@@ -280,16 +280,71 @@ describe('init — JVM harness assets (P3-07)', () => {
       readFileSync(JAVA_JUNIT_CI_TEMPLATE_PATH, 'utf8'),
     );
   });
+});
 
-  it('installs a propose prompt that teaches resolvable JUnit oracle targets', async () => {
-    await init({ root: scratch, answers: ANSWERS }, { confirmOverwrite: confirmNever });
-    const prompt = read(join('.crucible', 'context', 'propose.md'));
+describe('init — the guide for writing requirements and tests (issue #88)', () => {
+  const JAVA: InitAnswers = {
+    adapter: 'java-junit',
+    runners: ['junit'],
+    paths: ['**/*.java'],
+    unitCommand: 'mvn test',
+  };
+  const GUIDE = join('.crucible', 'context', 'propose.md');
+  const install = (answers: InitAnswers) =>
+    init({ root: scratch, answers }, { confirmOverwrite: () => true });
 
-    expect(prompt).toContain('com.acme.auth.LockoutTest#fifthFailureLocks');
-    expect(prompt).toContain('plain `@Test`');
-    expect(prompt).toContain('ParameterizedTest');
-    expect(prompt).toContain('one assertion theme');
-    expect(prompt).toContain('runner: junit');
+  it('a Java project gets a JUnit example and no other convention', async () => {
+    await install(JAVA);
+    const guide = read(GUIDE);
+    expect(guide).toContain('runner: junit');
+    expect(guide).toMatch(/target: [\w.]+Test#\w+/);
+    expect(guide).toContain('@Test');
+    expect(guide).toContain('@ParameterizedTest');
+    expect(guide).not.toMatch(/stub/i);
+  });
+
+  it('another adapter gets a guide that does not assume Java', async () => {
+    await install(ANSWERS);
+    const guide = read(GUIDE);
+    expect(guide).toContain('crucible-binding');
+    expect(guide).not.toMatch(/java|junit|maven|gradle|@Test|\bstub\b/i);
+  });
+
+  it('both keep the rules for good tests and drop the old separate-session workflow', async () => {
+    for (const answers of [JAVA, ANSWERS]) {
+      await install(answers);
+      const guide = read(GUIDE);
+      expect(guide).toMatch(/placeholder/i);
+      expect(guide).toMatch(/exact result/i);
+      expect(guide).toMatch(/one test per scenario/i);
+      expect(guide).toMatch(/public surface/i);
+      expect(guide).toMatch(/fail because the behavior is missing/i);
+      expect(guide).not.toMatch(/work order|session ends|separate\s+session|state\.yaml/i);
+    }
+  });
+
+  it('AGENTS.md names the guide, and the guide exists', async () => {
+    await install(JAVA);
+    expect(read('AGENTS.md')).toContain('`.crucible/context/propose.md`');
+    expect(existsSync(join(scratch, GUIDE))).toBe(true);
+  });
+
+  it('a re-run after a framework update refreshes the guide, skills and AGENTS.md block', async () => {
+    await install(JAVA);
+    const files = [
+      GUIDE,
+      join('.agents', 'skills', 'crucible-propose', 'SKILL.md'),
+      join('.claude', 'commands', 'crucible-propose.md'),
+      'AGENTS.md',
+    ];
+    const shipped = files.map(read);
+    for (const file of files) {
+      writeFileSync(join(scratch, file), read(file).replaceAll('.crucible/context/propose.md', ''));
+    }
+    writeFileSync(join(scratch, GUIDE), 'an older guide\n');
+    const report = await install(JAVA);
+    expect(files.map(read)).toEqual(shipped);
+    for (const file of files) expect(kindOf(report, file)).toBe('updated');
   });
 });
 

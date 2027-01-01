@@ -141,6 +141,14 @@ the agent edits the proposal/test and validates again.
 `tasks.md` remains post-approval.  It is the implementation work breakdown, not
 human-reviewed intent.
 
+*Issue #88 amendment (the writing guide):* the propose skill, the managed
+`AGENTS.md` block, and the `propose` scaffold (`guide`) name the installed
+`.crucible/context/propose.md`.  It holds the shared rules plus one example for the
+configured adapter: JUnit for `java-junit`, a neutral one otherwise.  When the
+build breaks while `propose` resolves targets, the hint suggests an empty
+placeholder for code that does not exist yet.  Rationale: the guide was installed
+but nothing mentioned it, and a test for a new class cannot compile without one.
+
 ## 5. Human approval and sealing
 
 From a terminal outside the agent session, the human runs:

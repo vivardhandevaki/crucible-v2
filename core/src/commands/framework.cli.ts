@@ -5,7 +5,11 @@
 import { createInterface } from 'node:readline/promises';
 import { resolve } from 'node:path';
 import type { Command } from 'commander';
-import { updateFramework, type FrameworkUpdatePlan } from '../framework/maintenance.js';
+import {
+  updateFramework,
+  type FrameworkUpdatePlan,
+  type FrameworkUpdateReport,
+} from '../framework/maintenance.js';
 import { preconditionError } from '../util/errors.js';
 
 interface FrameworkUpdateCliOptions {
@@ -39,6 +43,22 @@ export async function confirmFrameworkTransition(
   return answer.trim() === plan.to.release;
 }
 
+/** The outcome line(s), naming the one step the transition deliberately leaves out. */
+export function renderFrameworkUpdate(report: FrameworkUpdateReport): string {
+  if (report.status === 'unchanged') {
+    return `Already pinned to ${report.to.release}; nothing to do.\n`;
+  }
+  if (report.status === 'declined') {
+    return 'Framework transition declined; nothing was written.\n';
+  }
+  return (
+    `Staged framework ${report.from.release} -> ${report.to.release} in the working tree.\n` +
+    'Commit only these managed paths as a standalone maintenance PR.\n' +
+    'After that PR is merged, run `.crucible/bin/crucible init` to refresh the generated skills, ' +
+    'the writing guide and the AGENTS.md block. It asks before it replaces each file; commit that as its own PR.\n'
+  );
+}
+
 export function registerFramework(program: Command): void {
   const framework = program
     .command('framework')
@@ -66,16 +86,7 @@ export function registerFramework(program: Command): void {
             }),
         },
       );
-      if (report.status === 'unchanged') {
-        process.stdout.write(`Already pinned to ${report.to.release}; nothing to do.\n`);
-      } else if (report.status === 'declined') {
-        process.stdout.write('Framework transition declined; nothing was written.\n');
-      } else {
-        process.stdout.write(
-          `Staged framework ${report.from.release} -> ${report.to.release} in the working tree.\n` +
-            'Commit only these managed paths as a standalone maintenance PR.\n',
-        );
-      }
+      process.stdout.write(renderFrameworkUpdate(report));
     });
 }
 
