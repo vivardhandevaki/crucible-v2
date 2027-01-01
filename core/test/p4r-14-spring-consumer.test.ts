@@ -183,7 +183,11 @@ function snapshot(root: string, name: string): string {
 
 interface VerifyReport {
   verdict: 'pass' | 'fail';
-  checks: { name: string; status: string; findings: { id: string; message: string }[] }[];
+  checks: {
+    name: string;
+    status: string;
+    findings: { id: string; message: string; reason?: string; location?: string }[];
+  }[];
 }
 
 function check(report: VerifyReport, name: string) {
@@ -623,6 +627,12 @@ describe('P4R-14 disposable Spring Boot/JUnit consumer lifecycle (release blocke
       const redReport = json<VerifyReport>(red);
       expect(check(redReport, 'oracles').status).toBe('fail');
       expect(messages(redReport, 'oracles')).toContain(`${FIRST_TARGET}=fail`);
+      // Issue #80: the report says why, and where.
+      expect(check(redReport, 'oracles').findings[0]).toMatchObject({
+        reason: 'expected: <Hello, world!> but was: <Not implemented>',
+        location: expect.stringMatching(/^GreetingApplicationTest\.java:\d+$/) as string,
+      });
+      expect(check(redReport, 'suites').findings[0]!.reason).toContain('Not implemented');
       expect(check(redReport, 'approval').status).toBe('pass');
 
       implementFirst(repo);
@@ -795,7 +805,7 @@ describe('P4R-14 disposable Spring Boot/JUnit consumer lifecycle (release blocke
       ).error;
       expect(error.code).toBe('ADAPTER_TRANSPORT');
       expect(error.message).toContain('`mvn test-compile` failed');
-      expect(error.message).toContain('GreetingService.java');
+      expect(error.message).toMatch(/GreetingService\.java:\[\d+,\d+\]/);
       // U4: the hint sends the reader to the reported project build failure.
       expect(error.hint).toMatch(/project/i);
       expect(error.hint).not.toMatch(/^The adapter is part of the TCB/);
@@ -830,6 +840,7 @@ describe('P4R-14 disposable Spring Boot/JUnit consumer lifecycle (release blocke
       expect(run.status).toBe(1);
       const report = json<VerifyReport>(run);
       expect(check(report, 'suites').status).toBe('fail');
+      expect(check(report, 'suites').findings[0]!.reason).toContain('BrokenTest.broken');
       expect(check(report, 'oracles').status).toBe('pass');
       expect(check(report, 'approval').status).toBe('pass');
     },
