@@ -407,7 +407,7 @@ Adapters are **separate executables speaking JSON over stdin/stdout** — langua
 
 ## First Reference Adapter — `java-junit`
 
-**Adapters map to test runners, not language + framework + tech combos** (a direct consequence of opaque targets). One `java-junit` adapter (detecting `pom.xml`/`build.gradle`; targets addressed as `com.acme.auth.LockoutTest#fifthFailureLocks`) covers plain Java, Spring Boot, Quarkus, Micronaut — anything JUnit-based. A `@SpringBootTest` + Testcontainers integration test is, to the adapter, just a slow JUnit test; `kind: integration` metadata captures the distinction. Runners number a handful per ecosystem; frameworks number in the hundreds — the design deliberately puts adapters on the small side of that ratio.
+**Adapters map to test runners, not language + framework + tech combos** (a direct consequence of opaque targets). One `java-junit` adapter (detecting `pom.xml`/`build.gradle`/`settings.gradle`; targets addressed as `com.acme.auth.LockoutTest#fifthFailureLocks`) covers plain Java, Spring Boot, Quarkus, Micronaut — anything JUnit-based. A `@SpringBootTest` + Testcontainers integration test is, to the adapter, just a slow JUnit test; `kind: integration` metadata captures the distinction. Runners number a handful per ecosystem; frameworks number in the hundreds — the design deliberately puts adapters on the small side of that ratio.
 
 Per-verb complexity, honestly graded for the JVM:
 
@@ -415,6 +415,8 @@ Per-verb complexity, honestly graded for the JVM:
 - **`run`** — easy: execute with test filters (`gradle test --tests ...` / Surefire `-Dtest=...`), parse the JUnit XML reports both tools emit natively, translate to the normalized JSON.
 - **`resolve`** — the one honest wrinkle: the JVM lacks pytest-style `--collect-only` ergonomics, so the adapter bundles a small helper (~100 lines) on the JUnit Platform Launcher API — the official discovery mechanism — to enumerate tests without executing. Discovery is where ecosystems differ most; `resolve` exists as its own verb precisely to quarantine that difference inside the adapter.
 - **`scope`** — skipped for v2.0 (optional in the protocol): local verify runs the full regression suite instead — slower local loop, zero correctness cost, CI is full-suite anyway. Add module-level diff mapping later when suite size hurts.
+
+**Projects split into modules:** the adapter asks Maven or Gradle for all modules, nested ones included, and finds each test in the module that compiled it, with that module's own classpath. `run` builds only the modules holding a target plus what they depend on, and reads results only from that run. `targetFile` counts from the project root, so the approval seals a module's test file like any other. A target stays `Class#method`: when two modules both have it, the adapter refuses and names both rather than guess which one was approved.
 
 **The addressable-subset rule:** we control both sides of the seam — the propose agent writes the oracle tests the adapter must address. So the harness requires oracle-bound tests to be plainly addressable (concrete `Class#method`; no `@TestFactory` dynamic tests or exotic parameterized naming *for oracle targets*). The adapter handles only the well-behaved subset; the implement agent's own unit tests can be as exotic as it likes — nothing addresses those by target.
 

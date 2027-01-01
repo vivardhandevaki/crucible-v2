@@ -366,6 +366,17 @@ shows the command.  Rationale: the wrapper pins the build-tool version, so an
 installed one could judge a different build than the project's own.  A wrapper from
 H gives a PR no new power: H's build file already runs code in the same process.
 
+*Issue #85 amendment (projects split into modules):* the adapter takes the list of
+modules, with their test sources, test classes, classpath and report directory,
+from the evaluated Maven or Gradle model.  A target belongs to the module that
+compiled it and has its source; `targetFile` stays relative to the project root.
+`run` clears old reports in every module, builds only the modules that hold a
+target and what they depend on, and lets a failing test in one module not hide
+another's result.  A build failure is `error` for the targets it stopped.  The
+same `Class#method` in two modules fails closed and names both, so existing
+approvals keep their meaning without a new target format.  Several separate
+builds in one repository remain out of scope.
+
 Framework core never imports a test framework.  Adapters remain separate JSON
 executables.  The P4 Maven/Gradle dependency-backed discovery fix may be ported
 only through the java-junit task's focused conformance, failure, no-test-

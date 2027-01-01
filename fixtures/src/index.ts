@@ -75,6 +75,10 @@ export const MAVEN_BASIC_DIR = join(CONFORMANCE_DIR, 'maven-basic');
 /** The `gradle-basic` JVM conformance fixture root (task P3-01, design §1). */
 export const GRADLE_BASIC_DIR = join(CONFORMANCE_DIR, 'gradle-basic');
 
+/** The same small project split into modules, one of them nested (issue #85). */
+export const MAVEN_MULTI_DIR = join(CONFORMANCE_DIR, 'maven-multi');
+export const GRADLE_MULTI_DIR = join(CONFORMANCE_DIR, 'gradle-multi');
+
 /**
  * Shared JVM conformance target manifest: the five categories both fixtures
  * embody, each target's expected `resolve` classification and `run` outcome.

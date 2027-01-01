@@ -2,41 +2,34 @@
 // twin of maven.ts — same normalized verdicts, same fail-closed posture; only
 // the invocation and report location differ:
 //
-//   run:     `gradle test --rerun-tasks --tests <Class.method>...` → parse the
-//            JUnit XML Gradle writes under `build/test-results/test/` → one
-//            normalized result per requested target. `--rerun-tasks` defeats
-//            Gradle's up-to-date cache so the XML is always fresh (invariant 12);
-//            without it a cached task writes nothing and we would read stale or
-//            no reports. A build failure BEFORE any test runs (a compile error,
-//            or no `--tests` filter matched any test) yields ALL requested
-//            targets `error` with the build-log tail (fail-closed, attributable).
-//   resolve: `gradle testClasses` to compile, then the evaluated root `test`
-//            task classpath feeds the bundled Launcher-API helper, which
-//            classifies each target;
-//            the three-way vocabulary folds to the wire's found | missing.
+//   run:     `gradle :module:test --rerun-tasks --tests <Class.method>...` for each
+//            module that holds a target (issue #85) → parse the JUnit XML Gradle
+//            writes there → one normalized result per requested target.
+//            `--rerun-tasks` defeats Gradle's up-to-date cache so the XML is always
+//            fresh (invariant 12). A build failure BEFORE any test runs (a compile
+//            error, or no `--tests` filter matched any test) yields `error` with the
+//            build-log tail (fail-closed, attributable).
+//   resolve: `gradle testClasses` to compile, and in the same launch each module's
+//            evaluated `test` classpath (gradle-model.ts), which feeds the bundled
+//            Launcher-API helper.
 //
-// The report-reading / target-join surface is shared with the Maven driver
-// (reports.ts): both dialects normalize through the same reader, so a target's
-// pass/fail/skip/error is decided identically regardless of build tool.
+// Finding the module of a target and reading its report is shared with the Maven
+// driver (modules.ts), so a target's pass/fail/skip/error is decided identically
+// regardless of build tool.
 
 import { spawnSync } from 'node:child_process';
-import { join } from 'node:path';
 
 import { buildCommand } from './build-command.js';
+import { gradleModules } from './gradle-model.js';
+import { joinRun, planRun, resolveInModules, type JavaModule } from './modules.js';
 import {
+  BuildFailure,
   buildFailureResults,
   clearReports,
-  logTail,
   MAX_BUFFER,
-  readReports,
-  toRunResult,
   type ResolveResult,
   type RunResult,
 } from './reports.js';
-import { gradleTestClasspath } from './test-classpath.js';
-import { invokeResolve } from './resolve.js';
-import { groundTargetFile } from './source-file.js';
-import { gradleTestSourceRoots } from './source-roots.js';
 import { splitTarget, WireError } from './wire.js';
 
 export interface GradleRunOptions {
@@ -51,31 +44,33 @@ export interface GradleRunOptions {
 /** Run `targets` via Gradle and normalize the JUnit reports, in input order. */
 export function runGradle(opts: GradleRunOptions): RunResult[] {
   if (opts.targets.length === 0) return [];
-  const reportsDir = join(opts.cwd, 'build', 'test-results', 'test');
-  // Clear our own prior reports so "no reports after the run" reliably means a
-  // pre-test build failure rather than stale success artifacts. `--rerun-tasks`
-  // below forces a fresh execution regardless of Gradle's task cache.
-  clearReports(reportsDir);
-
-  const args = ['test', '--rerun-tasks', '-q', '--console=plain', ...buildTestArgs(opts.targets)];
   const gradleBin = opts.gradleBin ?? buildCommand('gradle', opts.cwd);
+  let modules: JavaModule[];
+  try {
+    modules = gradleModules({ cwd: opts.cwd, gradleBin, compile: false });
+  } catch (error) {
+    if (!(error instanceof BuildFailure)) throw error;
+    const { tool, status, stdout, stderr } = error.build;
+    return buildFailureResults(opts.targets, tool, status, stdout, stderr);
+  }
+  // Clear our own prior reports, in every module, so "no reports after the run"
+  // reliably means a pre-test build failure rather than stale success artifacts.
+  for (const module of modules) clearReports(module.reportsDir);
+
+  const plan = planRun(opts.cwd, modules, opts.targets);
+  if (plan.size === 0) return joinRun(modules, plan, opts.targets);
+  // `--continue`: a failure in one module must not keep the others from running.
+  const args = ['--rerun-tasks', '--continue', '-q', '--console=plain'];
+  for (const [module, targets] of plan) {
+    args.push(module.name === ':' ? ':test' : `${module.name}:test`, ...buildTestArgs(targets));
+  }
   const proc = spawnSync(gradleBin, args, {
     cwd: opts.cwd,
     encoding: 'utf8',
     maxBuffer: MAX_BUFFER,
   });
   if (proc.error) throw new WireError(`could not spawn \`${gradleBin}\`: ${proc.error.message}`);
-
-  const cases = readReports(reportsDir);
-  // No reports AND a non-zero exit: either a compile error before the test task,
-  // or every `--tests` filter matched nothing (Gradle fails the task with "No
-  // tests found for given includes"). Both are fail-closed: all targets `error`.
-  // (A mix where SOME filter matches runs those and leaves the unmatched ones
-  // unreported → per-target `error` below — the honest "not found" outcome.)
-  if (cases.size === 0 && proc.status !== 0) {
-    return buildFailureResults(opts.targets, gradleBin, proc.status, proc.stdout, proc.stderr);
-  }
-  return opts.targets.map((target) => toRunResult(target, cases));
+  return joinRun(modules, plan, opts.targets, { tool: gradleBin, ...proc });
 }
 
 export interface GradleResolveOptions {
@@ -94,38 +89,8 @@ export function resolveGradle(opts: GradleResolveOptions): ResolveResult[] {
   // execute a test body (the P3-03 canary guarantee). A compile failure is fail-
   // closed: without classes we cannot honestly classify, so we refuse.
   const gradleBin = opts.gradleBin ?? buildCommand('gradle', opts.cwd);
-  const proc = spawnSync(gradleBin, ['testClasses', '-q', '--console=plain'], {
-    cwd: opts.cwd,
-    encoding: 'utf8',
-    maxBuffer: MAX_BUFFER,
-  });
-  if (proc.error) throw new WireError(`could not spawn \`${gradleBin}\`: ${proc.error.message}`);
-  if (proc.status !== 0) {
-    throw new WireError(
-      `\`${gradleBin} testClasses\` failed (exit ${String(proc.status)}); cannot resolve targets:\n${logTail(proc.stdout, proc.stderr)}`,
-    );
-  }
-
-  const classpath = gradleTestClasspath({ cwd: opts.cwd, gradleBin });
-  const classified = invokeResolve({
-    jarPath: opts.jarPath,
-    classpath,
-    targets: opts.targets,
-    ...(opts.javaBin !== undefined ? { javaBin: opts.javaBin } : {}),
-  });
-  const sourceRoots = gradleTestSourceRoots(opts.cwd, gradleBin);
-  // Fold the helper's three-way classification to the frozen wire (design §2):
-  // `unsupported` (parameterized / dynamic templates) → `missing`, which fails
-  // closed at propose time per the addressable-subset rule (invariant 11).
-  return classified.map((r) => {
-    if (r.classification !== 'found') return { target: r.target, status: 'missing' };
-    const className = r.className ?? splitTarget(r.target).className;
-    const targetFile = groundTargetFile({ root: opts.cwd, className, sourceRoots });
-    if (targetFile === undefined) {
-      throw new WireError(`resolved target cannot be grounded: ${r.target}`);
-    }
-    return { target: r.target, status: 'found', targetFile };
-  });
+  const modules = gradleModules({ cwd: opts.cwd, gradleBin, compile: true });
+  return resolveInModules({ ...opts, modules });
 }
 
 // ─── helpers ─────────────────────────────────────────────────────────────────

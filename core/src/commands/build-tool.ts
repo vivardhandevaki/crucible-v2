@@ -15,7 +15,8 @@ export interface BuildTool {
 /** Maven wins when both build files exist, as in the adapter. Undefined: neither does. */
 export function detectBuildTool(root: string): BuildTool | undefined {
   if (existsSync(join(root, 'pom.xml'))) return choose(root, 'mvn', 'mvnw');
-  const gradle = existsSync(root) && readdirSync(root).some((f) => f.startsWith('build.gradle'));
+  const gradle =
+    existsSync(root) && readdirSync(root).some((f) => /^(build|settings)\.gradle/.test(f));
   return gradle ? choose(root, 'gradle', 'gradlew') : undefined;
 }
 

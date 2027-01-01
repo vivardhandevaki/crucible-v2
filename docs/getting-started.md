@@ -43,8 +43,9 @@ node <crucible-repo>/core/package/crucible.mjs init
 
 `init` is interactive: it detects your build tool and offers the matching adapter and unit
 command (for a Maven project, `java-junit` and `./mvnw test`, or `mvn test` without a
-wrapper). For a non-interactive run,
-accept the detected defaults with `--yes`, or name the unit command yourself:
+wrapper). A project split into modules works the same way, from its root. For a
+non-interactive run, accept the detected defaults with `--yes`, or name the unit command
+yourself:
 
 ```bash
 node <crucible-repo>/core/package/crucible.mjs init --yes --unit-command "mvn test"

@@ -1,0 +1,85 @@
+{
+  "//": "Issue #85 catalogue, shared by maven-multi and gradle-multi: targets in two modules, each targetFile counted from the project root.",
+  "cases": [
+    {
+      "name": "resolve-across-modules",
+      "verb": "resolve",
+      "targets": [
+        "com.crucible.conformance.multi.GreeterTest#greetsByName",
+        "com.crucible.conformance.multi.WelcomePageTest#welcomesByName",
+        "com.crucible.conformance.multi.GreeterTest#failsOnPurpose",
+        "com.crucible.conformance.multi.GreeterTest#skippedFeature",
+        "com.crucible.conformance.multi.GreeterTest#doesNotExist",
+        "com.crucible.conformance.multi.GhostTest#neverWritten"
+      ],
+      "expected": [
+        {
+          "target": "com.crucible.conformance.multi.GreeterTest#greetsByName",
+          "status": "found",
+          "targetFile": "greeter/src/test/java/com/crucible/conformance/multi/GreeterTest.java"
+        },
+        {
+          "target": "com.crucible.conformance.multi.WelcomePageTest#welcomesByName",
+          "status": "found",
+          "targetFile": "apps/web/src/test/java/com/crucible/conformance/multi/WelcomePageTest.java"
+        },
+        {
+          "target": "com.crucible.conformance.multi.GreeterTest#failsOnPurpose",
+          "status": "found",
+          "targetFile": "greeter/src/test/java/com/crucible/conformance/multi/GreeterTest.java"
+        },
+        {
+          "target": "com.crucible.conformance.multi.GreeterTest#skippedFeature",
+          "status": "found",
+          "targetFile": "greeter/src/test/java/com/crucible/conformance/multi/GreeterTest.java"
+        },
+        {
+          "target": "com.crucible.conformance.multi.GreeterTest#doesNotExist",
+          "status": "missing"
+        },
+        {
+          "target": "com.crucible.conformance.multi.GhostTest#neverWritten",
+          "status": "missing"
+        }
+      ]
+    },
+    {
+      "name": "run-across-modules",
+      "verb": "run",
+      "targets": [
+        "com.crucible.conformance.multi.GreeterTest#greetsByName",
+        "com.crucible.conformance.multi.WelcomePageTest#welcomesByName",
+        "com.crucible.conformance.multi.GreeterTest#failsOnPurpose",
+        "com.crucible.conformance.multi.GreeterTest#skippedFeature",
+        "com.crucible.conformance.multi.GreeterTest#doesNotExist",
+        "com.crucible.conformance.multi.GhostTest#neverWritten"
+      ],
+      "expected": [
+        {
+          "target": "com.crucible.conformance.multi.GreeterTest#greetsByName",
+          "status": "pass"
+        },
+        {
+          "target": "com.crucible.conformance.multi.WelcomePageTest#welcomesByName",
+          "status": "pass"
+        },
+        {
+          "target": "com.crucible.conformance.multi.GreeterTest#failsOnPurpose",
+          "status": "fail"
+        },
+        {
+          "target": "com.crucible.conformance.multi.GreeterTest#skippedFeature",
+          "status": "skip"
+        },
+        {
+          "target": "com.crucible.conformance.multi.GreeterTest#doesNotExist",
+          "status": "error"
+        },
+        {
+          "target": "com.crucible.conformance.multi.GhostTest#neverWritten",
+          "status": "error"
+        }
+      ]
+    }
+  ]
+}

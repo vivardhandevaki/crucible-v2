@@ -224,6 +224,14 @@ describe('init — adapter detection (CLI edge)', () => {
     expect(detectAnswers(scratch).unitCommand).toBe('gradle test');
   });
 
+  it('a Gradle project with only a settings file is still Gradle (issue #85)', () => {
+    writeFileSync(join(scratch, 'settings.gradle'), "include 'app'\n", 'utf8');
+    expect(detectAnswers(scratch)).toMatchObject({
+      adapter: 'java-junit',
+      unitCommand: 'gradle test',
+    });
+  });
+
   it.each([
     ['pom.xml', 'mvnw', './mvnw test'],
     ['build.gradle', 'gradlew', './gradlew test'],

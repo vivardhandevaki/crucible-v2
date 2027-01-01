@@ -108,7 +108,7 @@ export function detectAnswers(root: string): InitAnswers {
   if (pinned !== undefined) return pinned;
   throw preconditionError(
     'NO_ADAPTER_DETECTED',
-    'No supported first-party adapter was detected (expected pom.xml or build.gradle[.kts]).',
+    'No supported first-party adapter was detected (expected pom.xml, build.gradle[.kts] or settings.gradle[.kts]).',
     'Add a supported build file, or install a certified adapter explicitly with `crucible adapter add <manifest> <executable>` and re-run `crucible init --unit-command "<cmd>"`.',
   );
 }

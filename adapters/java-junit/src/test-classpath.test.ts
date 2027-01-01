@@ -5,11 +5,10 @@ import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
+import { gradleModules, parseGradleModule } from './gradle-model.js';
 import {
   assembleTestClasspath,
-  gradleTestClasspath,
   mavenDependencyClasspath,
-  parseGradleTestClasspath,
   parseMavenDependencyClasspath,
 } from './test-classpath.js';
 
@@ -20,13 +19,21 @@ describe('P4R-09 evaluated discovery classpaths', () => {
       '/m2/b.jar',
     ]);
     expect(() => parseMavenDependencyClasspath('/m2/a.jar::/m2/b.jar', ':')).toThrow(/non-empty/i);
-    expect(parseGradleTestClasspath('["/classes/test", "/m2/a.jar", "/m2/a.jar"]')).toEqual([
-      '/classes/test',
-      '/m2/a.jar',
-    ]);
-    expect(() => parseGradleTestClasspath('{"classpath":[]}')).toThrow(/array/i);
-    expect(() => parseGradleTestClasspath('["/classes/test", ""]')).toThrow(/non-empty/i);
-    expect(() => parseGradleTestClasspath('["/classes/test", 1]')).toThrow(/string/i);
+    const model = (classpath: unknown): string =>
+      JSON.stringify({
+        name: ':',
+        sourceRoots: [],
+        testClassesDirs: [],
+        reportsDir: '/reports',
+        classpath,
+      });
+    expect(parseGradleModule(model(['/classes/test', '/m2/a.jar', '/m2/a.jar'])).classpath).toEqual(
+      ['/classes/test', '/m2/a.jar'],
+    );
+    expect(() => parseGradleModule('[]')).toThrow(/object/i);
+    expect(() => parseGradleModule(model({}))).toThrow(/array/i);
+    expect(() => parseGradleModule(model(['/classes/test', '']))).toThrow(/non-empty/i);
+    expect(() => parseGradleModule(model(['/classes/test', 1]))).toThrow(/string/i);
     expect(
       assembleTestClasspath(
         ['/project/test-output', '/project/main-output'],
@@ -53,17 +60,21 @@ describe('P4R-09 evaluated discovery classpaths', () => {
       },
     );
     withTool('exit 8', (gradleBin, cwd) => {
-      expect(() => gradleTestClasspath({ cwd, gradleBin })).toThrow(/could not spawn|failed/i);
+      expect(() => gradleModules({ cwd, gradleBin, compile: true })).toThrow(
+        /could not spawn|failed/i,
+      );
     });
     withTool('exit 0', (gradleBin, cwd) => {
-      expect(() => gradleTestClasspath({ cwd, gradleBin })).toThrow(
+      expect(() => gradleModules({ cwd, gradleBin, compile: true })).toThrow(
         /could not spawn|did not write/i,
       );
     });
     withTool(
-      'for arg in "$@"; do case "$arg" in -Dcrucible.test.classpath.output=*) output="${arg#-Dcrucible.test.classpath.output=}";; esac; done\nprintf "{}" > "$output"',
+      'for arg in "$@"; do case "$arg" in -Dcrucible.test.model.output=*) output="${arg#-Dcrucible.test.model.output=}";; esac; done\nmkdir "$output"; printf "[]" > "$output/app.json"',
       (gradleBin, cwd) => {
-        expect(() => gradleTestClasspath({ cwd, gradleBin })).toThrow(/could not spawn|array/i);
+        expect(() => gradleModules({ cwd, gradleBin, compile: true })).toThrow(
+          /could not spawn|object/i,
+        );
       },
     );
   });
