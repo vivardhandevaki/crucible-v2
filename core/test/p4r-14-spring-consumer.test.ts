@@ -22,6 +22,7 @@
 //   npm run test:release-blockers
 
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import {
   chmodSync,
   cpSync,
@@ -73,7 +74,15 @@ let origin: string;
 
 /** Consumer snapshots captured by the lifecycle for the independent negatives. */
 const checkpoint: Partial<
-  Record<'approved' | 'implemented' | 'archived' | 'upstreamBeforeMerge', string>
+  Record<
+    | 'approved'
+    | 'implemented'
+    | 'archived'
+    | 'upstreamBeforeMerge'
+    | 'secondImplemented'
+    | 'secondArchived',
+    string
+  >
 > = {};
 let firstBase = '';
 
@@ -707,6 +716,8 @@ describe('P4R-14 disposable Spring Boot/JUnit consumer lifecycle (release blocke
       expect(check(brokenReport, 'oracles').status).toBe('pass');
       put(repo, SERVICE, serviceSource('"Hello, world!"', '"Hello, " + name + "!"'));
 
+      checkpoint.secondImplemented = snapshot(repo, 'second-implemented');
+
       ok(await crucible(repo, 'archive', SECOND), 'second archive');
       const secondArchive = readdirSync(join(repo, 'openspec/changes/archive')).find((name) =>
         name.endsWith(SECOND),
@@ -721,6 +732,8 @@ describe('P4R-14 disposable Spring Boot/JUnit consumer lifecycle (release blocke
       const secondCi = json<CiReport>(secondPr);
       expect(secondCi.changes.map((change) => change.change)).toEqual([SECOND]);
       expect(check(secondCi.changes[0]!.report, 'regression').status).toBe('pass');
+
+      checkpoint.secondArchived = snapshot(repo, 'second-archived');
 
       // ── nothing ambient, agentic, or session-shaped participated.
       expect(existsSync(sentinel), existsSync(sentinel) ? readFileSync(sentinel, 'utf8') : '').toBe(
@@ -837,6 +850,49 @@ describe('P4R-14 disposable Spring Boot/JUnit consumer lifecycle (release blocke
       expect(run.status).not.toBe(0);
       expect(run.stdout).not.toMatch(/"verdict":\s*"pass"/);
       expect(run.stdout + run.stderr).toMatch(/mvn/);
+    },
+  );
+
+  it(
+    'an edited old approved test is red although every test passes, locally and in PR verify (#73)',
+    { timeout: JVM_TIMEOUT },
+    async () => {
+      // Break the first promise and edit its approved test to match: archive re-runs
+      // verify, refuses, and names the file and the change that approved it.
+      const breakPromise = (repo: string): string => {
+        const test = read(repo, FIRST_ORACLE_TEST).replace('Hello, world!', 'Hi, world!');
+        put(repo, FIRST_ORACLE_TEST, test);
+        put(repo, SERVICE, serviceSource('"Hi, world!"', '"Hello, " + name + "!"'));
+        return test;
+      };
+      const local = copy(checkpoint.secondImplemented, 'edited-old-test');
+      breakPromise(local);
+      const refused = await crucible(local, 'archive', SECOND);
+      expect(refused.status, refused.stdout + refused.stderr).toBe(2);
+      expect(refused.stderr).toContain(FIRST_ORACLE_TEST);
+      expect(refused.stderr).toContain(`${FIRST} approved it`);
+      expect(existsSync(join(local, 'openspec/changes', SECOND))).toBe(true);
+
+      // A PR that also rewrites the archived approval to match is still refused,
+      // because the PR check reads that approval from B.
+      const rewritten = copy(checkpoint.secondArchived, 'rewritten-approval');
+      const base = git(rewritten, 'rev-parse', 'HEAD~1');
+      const entry = readdirSync(join(rewritten, 'openspec/changes/archive')).find((name) =>
+        name.endsWith(FIRST),
+      )!;
+      const approvalPath = join('openspec/changes/archive', entry, 'approval.yaml');
+      const sealed = (parseYaml(read(rewritten, approvalPath)) as { files: Record<string, string> })
+        .files[FIRST_ORACLE_TEST]!;
+      const edited = breakPromise(rewritten);
+      const forged = createHash('sha256').update(edited).digest('hex');
+      put(rewritten, approvalPath, read(rewritten, approvalPath).replace(sealed, forged));
+      const head = commitAll(rewritten, 'Edit an old test and its approval');
+      const pr = await prVerify(rewritten, base, head, 'rewritten');
+      expect(pr.status, pr.stderr + pr.stdout).toBe(1);
+      const report = json<CiReport>(pr).changes[0]!.report;
+      expect(check(report, 'regression').findings.map((f) => f.id)).toEqual(
+        expect.arrayContaining([FIRST_ORACLE_TEST, approvalPath]),
+      );
     },
   );
 

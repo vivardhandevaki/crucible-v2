@@ -69,7 +69,9 @@ Temurin 17 and the Maven cache. The isolated `HOME` carries only a Maven
 4. PR-shaped `ci verify` from exact base B judges exact candidate H green.
 5. Merge; a second change (`greet-by-name`) is red on base, green after
    implementation, and goes red on the **regression** check when the first
-   change's archived Spring oracle is broken; archive; PR verify green.
+   change's archived Spring oracle is broken, also when its approved test file is
+   edited to match (locally, and in PR verify with the archived `approval.yaml`
+   rewritten too); archive; PR verify green.
 
 Independently red and attributable: missing approval; a `@Disabled` oracle
 (executed `skip`, plus the broken seal); a Java compile error (exit 3,
