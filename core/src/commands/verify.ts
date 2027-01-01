@@ -11,7 +11,10 @@
 //      PLUS the regression suite: every archived binding, collected from the
 //      archive on disk and re-run so a broken past promise is a red verdict
 //      (charter §The Regression Suite; design phase-2.md §1). Reported as a
-//      distinct `regression` check when the suite is non-empty.
+//      distinct `regression` check when the suite is non-empty. The same check is
+//      red when an archived change's approved test FILE was edited or removed
+//      without a newer approval (issue #73): a re-run proves nothing about an old
+//      promise if the test was changed to match the code.
 //   3. approval-hash — recompute every sealed file's hash; any mismatch or
 //      missing file voids the approval (invariant 6). Run ONLY when an
 //      approval.yaml exists, so a pre-approve verify (during propose) skips it
@@ -37,7 +40,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadOracles, type Oracle } from '../artifacts/oracles.js';
 import { lintTraceability, type ResolveFn } from '../lint/traceability.js';
-import { loadApproval, verifyApproval, verifyApprovalFiles } from '../artifacts/approval.js';
+import { loadApproval, verifyApprovalFiles } from '../artifacts/approval.js';
 import { gatherTypeFacts, loadRequirementsForType } from './bundle.js';
 import { assertTypeConformance, readChangeType } from '../changetype/changetype.js';
 import type { OracleResult } from '../adapters/types.js';
@@ -53,7 +56,11 @@ import {
   type DeclaredSuiteResult,
   type VerifyReport,
 } from '../verifyx/report.js';
-import { collectArchivedRequirementIds, collectRegressionSuite } from '../regression/regression.js';
+import {
+  checkApprovedTests,
+  collectArchivedRequirementIds,
+  collectRegressionSuite,
+} from '../regression/regression.js';
 import type { EnforcementConfig } from '../config/enforcement.js';
 import { preconditionError } from '../util/errors.js';
 
@@ -161,6 +168,19 @@ export async function verify(options: VerifyOptions, deps: VerifyDeps): Promise<
   // recomputes the tier (invariant 8's stance, applied to change types).
   assertTypeConformance(type, gatherTypeFacts(changeDir, oracles));
 
+  // The change's own seal, judged up front: the regression check needs to know
+  // which already approved test files this change was approved to edit.
+  const approvalPath = join(changeDir, 'approval.yaml');
+  const approval = existsSync(approvalPath) ? loadApproval(approvalPath) : undefined;
+  const seal =
+    approval &&
+    verifyApprovalFiles(approval, (relpath) =>
+      options.changeLocation &&
+      (relpath === sealedChangeRel || relpath.startsWith(`${sealedChangeRel}/`))
+        ? join(changeDir, relpath.slice(sealedChangeRel.length))
+        : join(root, relpath),
+    );
+
   const checks: CheckResult[] = [];
 
   // Check 1 — traceability lint (the cheap gate; no tests run). The archived-REQ
@@ -196,8 +216,18 @@ export async function verify(options: VerifyOptions, deps: VerifyDeps): Promise<
     const currentIds = new Set(oracles.map((o) => o.id));
     const results = await deps.run([...oracles, ...regression]);
     checks.push(oraclesCheck(results.filter((r) => currentIds.has(r.oracleId))));
-    if (regression.length > 0) {
-      checks.push(regressionCheck(results.filter((r) => !currentIds.has(r.oracleId))));
+    const violations = checkApprovedTests({
+      root,
+      trustRoot,
+      ...(approval && seal?.valid ? { current: approval } : {}),
+    });
+    if (regression.length > 0 || violations.length > 0) {
+      checks.push(
+        regressionCheck(
+          results.filter((r) => !currentIds.has(r.oracleId)),
+          violations,
+        ),
+      );
     }
 
     // Reproduction check (bugfix RED-ON-BASE; charter §Change Types, design §4).
@@ -217,24 +247,7 @@ export async function verify(options: VerifyOptions, deps: VerifyDeps): Promise<
   // Check 4 — approval-hash, ONLY when a seal exists. A pre-approve verify (during
   // propose) has no approval.yaml and skips this cleanly (not a failure). A void
   // seal is a red check here (exit 1), never a silent pass (invariant 6).
-  const approvalPath = join(changeDir, 'approval.yaml');
-  if (existsSync(approvalPath)) {
-    const approval = loadApproval(approvalPath);
-    if (options.changeLocation) {
-      const prefix = `${sealedChangeRel}/`;
-      checks.push(
-        approvalCheck(
-          verifyApprovalFiles(approval, (relpath) =>
-            relpath === sealedChangeRel || relpath.startsWith(prefix)
-              ? join(changeDir, relpath.slice(sealedChangeRel.length))
-              : join(root, relpath),
-          ),
-        ),
-      );
-    } else {
-      checks.push(approvalCheck(verifyApproval(root, approval)));
-    }
-  }
+  if (seal) checks.push(approvalCheck(seal));
 
   return aggregate(change, checks);
 }

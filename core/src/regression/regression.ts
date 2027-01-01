@@ -18,17 +18,27 @@
 //     `openspec/specs/**/spec.md` (bracketed `[REQ-*]` headings survive OpenSpec's
 //     archive merge — spike §Repro) plus the archived deltas themselves.
 //
-// Both functions are pure, deterministic reads (invariant 12): same files →
+//   - `collectApprovedTests` / `checkApprovedTests` keep every archived change's
+//     approved TEST FILES locked (issue #73): re-running an old oracle proves
+//     nothing once its test file has been edited to match broken code. The
+//     archived `approval.yaml` already holds the approved hashes, so there is no
+//     second registry here either.
+//
+// All of these are pure, deterministic reads (invariant 12): same files →
 // same suite, in the same order. They spawn nothing. They fail closed like every
 // other parser: a malformed archived oracles.md / spec.md throws exit 3 from the
 // P1-03/P1-04 parsers (a corrupt past promise is never silently dropped —
 // invariant 3). The date prefix on each archive dir is OpenSpec-owned and opaque
 // to collection (design §1); we key off directory presence, never parse it.
 
-import { existsSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { ADAPTER_LOCK_RELPATH } from '../adapters/lockfile.js';
+import { loadApproval, verifyApprovalFiles, type Approval } from '../artifacts/approval.js';
 import { loadOracles, type Oracle } from '../artifacts/oracles.js';
 import { loadSpecDelta } from '../artifacts/spec-delta.js';
+import { FRAMEWORK_PIN_RELPATH } from '../framework/pin.js';
+import { isCrucibleError } from '../util/errors.js';
 
 /** Where OpenSpec's `archive` moves a change dir to (design §1). Root-relative. */
 const ARCHIVE_REL = join('openspec', 'changes', 'archive');
@@ -107,6 +117,152 @@ export function collectArchivedRequirementIds(root: string): Set<string> {
   }
 
   return ids;
+}
+
+/** One test file locked by an archived change's approval. */
+export interface ApprovedTest {
+  /** sha256 of the file as the human approved it. */
+  sha256: string;
+  /** The change whose approval is the newest one covering the file. */
+  change: string;
+  /** When that approval (or its last amendment) was given, in epoch ms. */
+  approvedAt: number;
+}
+
+/** A broken lock: the exact path at fault and a one-line explanation. */
+export interface ApprovedTestViolation {
+  id: string;
+  message: string;
+}
+
+/**
+ * Collect the test files every archived change had approved, from the archived
+ * `approval.yaml` files under `root`. A change's own documents (they moved when it
+ * was archived) and the two `.crucible` lock files (a framework update changes them
+ * legitimately) are not test files, so they are left out.
+ *
+ * When several approvals cover one file the newest approval TIME wins: two changes
+ * archived on the same day share a folder date. An archived change whose approval
+ * is missing, unreadable, or belongs to another change is returned as a defect,
+ * never skipped (invariant 3). An archive entry with neither an `oracles.md` nor an
+ * approval is a plain OpenSpec archive that bound no test, as in
+ * `collectRegressionSuite`.
+ */
+export function collectApprovedTests(root: string): {
+  locks: Map<string, ApprovedTest>;
+  defects: ApprovedTestViolation[];
+} {
+  const locks = new Map<string, ApprovedTest>();
+  const defects: ApprovedTestViolation[] = [];
+
+  for (const entry of archiveDirs(join(root, ARCHIVE_REL))) {
+    const id = join(ARCHIVE_REL, entry, 'approval.yaml');
+    const defect = (why: string): void => {
+      defects.push({
+        id,
+        message: `the approval archived with ${entry} ${why}, so its approved tests cannot be checked — restore the file from Git history`,
+      });
+    };
+    if (!existsSync(join(root, id))) {
+      if (existsSync(join(root, ARCHIVE_REL, entry, 'oracles.md'))) defect('is missing');
+      continue;
+    }
+
+    let approval: Approval;
+    try {
+      approval = loadApproval(join(root, id));
+    } catch (err) {
+      if (!isCrucibleError(err)) throw err;
+      defect('is unreadable');
+      continue;
+    }
+    if (!entry.endsWith(`-${approval.change}`)) {
+      defect(`belongs to another change (${approval.change})`);
+      continue;
+    }
+    const approvedAt = approvalTime(approval);
+    if (Number.isNaN(approvedAt)) {
+      defect('has an unreadable approval time');
+      continue;
+    }
+
+    const ownDocuments = `openspec/changes/${approval.change}/`;
+    for (const [relpath, sha256] of Object.entries(approval.files)) {
+      if (relpath.startsWith(ownDocuments)) continue;
+      if (relpath === ADAPTER_LOCK_RELPATH || relpath === FRAMEWORK_PIN_RELPATH) continue;
+      const known = locks.get(relpath);
+      if (known === undefined || approvedAt >= known.approvedAt) {
+        locks.set(relpath, { sha256, change: approval.change, approvedAt });
+      }
+    }
+  }
+  return { locks, defects };
+}
+
+/** When an approval was last given: its last amendment, else the first approval. */
+function approvalTime(approval: Approval): number {
+  return Date.parse(approval.amendments.at(-1)?.at ?? approval.approved_at);
+}
+
+/** The locked files among `locks` whose bytes under `root` are not the approved ones. */
+export function changedApprovedTests(
+  root: string,
+  locks: ReadonlyMap<string, ApprovedTest>,
+): string[] {
+  const files = Object.fromEntries([...locks].map(([relpath, lock]) => [relpath, lock.sha256]));
+  const result = verifyApprovalFiles({ files }, (relpath) => join(root, relpath));
+  return result.valid ? [] : result.mismatches;
+}
+
+/**
+ * Check that every archived approved test under `root` is still the approved one.
+ *
+ * The approvals are read from `trustRoot`. In CI that is the target branch, so a PR
+ * cannot rewrite an old approval to match its edit. A PR may not touch an archived
+ * approval at all: once merged, a rewritten one would be the trusted record for the
+ * next PR.
+ *
+ * `current` is the change being verified's own approval. Pass it only when it is
+ * valid: it accounts for the files it covers, provided it is at least as new as the
+ * archived approval it replaces (newest wins, as between two archived approvals).
+ */
+export function checkApprovedTests(options: {
+  root: string;
+  trustRoot: string;
+  current?: Approval;
+}): ApprovedTestViolation[] {
+  const { root, trustRoot, current } = options;
+  const { locks, defects } = collectApprovedTests(trustRoot);
+  const violations = [...defects];
+
+  if (trustRoot !== root) {
+    for (const entry of archiveDirs(join(trustRoot, ARCHIVE_REL))) {
+      const id = join(ARCHIVE_REL, entry, 'approval.yaml');
+      if (!existsSync(join(trustRoot, id))) continue;
+      if (
+        existsSync(join(root, id)) &&
+        readFileSync(join(root, id)).equals(readFileSync(join(trustRoot, id)))
+      ) {
+        continue;
+      }
+      violations.push({
+        id,
+        message: `the approval archived with ${entry} differs from the target branch — an archived approval is permanent; restore it (or update this branch if it is behind the target branch)`,
+      });
+    }
+  }
+
+  const currentTime = current === undefined ? Number.NaN : approvalTime(current);
+  for (const relpath of changedApprovedTests(root, locks)) {
+    const lock = locks.get(relpath)!;
+    if (current?.files[relpath] !== undefined && currentTime >= lock.approvedAt) continue;
+    const what = existsSync(join(root, relpath)) ? 'was edited after' : 'is missing since';
+    violations.push({
+      id: relpath,
+      message: `approved test ${relpath} ${what} ${lock.change} approved it — restore it, or have a human approve the new version as part of this change`,
+    });
+  }
+  return violations;
 }
 
 /** Group oracles by their binding runner, preserving first-appearance order. */

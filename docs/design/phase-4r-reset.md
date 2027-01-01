@@ -209,6 +209,26 @@ evidence; and `init` usually runs before a remote exists, so it cannot set
 (`propose <change>: …`, never `verify <change>: …`).  Rationale: a proposal
 reported as a passing `verify` read as green before any code existed (U16).
 
+*Issue #73 amendment (archived tests stay locked):* `verify` compares every
+archived change's approved test files with the hashes in its archived
+`approval.yaml`, and a changed or missing file fails the `regression` check.
+
+- Approvals are read from B in CI and files from H; a PR that changes or removes
+  an archived `approval.yaml` is red, because after merge it would be the trusted
+  record for the next PR.
+- Only test files are compared.  The change's own documents moved with the
+  archive, and the two `.crucible` lock files follow framework maintenance.
+- When several approvals cover a file, the newest approval time (the last
+  amendment's, if any) wins.  The change being verified takes part with its own
+  valid approval, so a deliberate edit needs a new approval that covers the file;
+  `approve` names the older change whose test it replaces.
+- A missing or unreadable archived approval is red, never a skip.  An archive
+  entry with neither `oracles.md` nor `approval.yaml` is a plain OpenSpec archive
+  that bound no test.
+
+Rationale: without this, a later change could break an old promise, edit its test
+to match, and be green locally and in CI.
+
 The words `verify` and `ai-review` are never interchangeable:
 
 - `verify` is deterministic, credential-free, and required for merge;

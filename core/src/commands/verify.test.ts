@@ -17,6 +17,7 @@ import type { ResolveFn, TargetResolution } from '../lint/traceability.js';
 import type { Oracle } from '../artifacts/oracles.js';
 import type { OracleResult } from '../adapters/types.js';
 import { sealBundle, serializeApproval } from '../artifacts/approval.js';
+import { collectApprovedTests } from '../regression/regression.js';
 import { renderReport, verifyReportSchema } from '../verifyx/report.js';
 import { loadEnforcementConfig, type EnforcementConfig } from '../config/enforcement.js';
 import { verify, type VerifyDeps } from './verify.js';
@@ -407,6 +408,14 @@ target: farewell::bye_for_a_name
     const dir = join(root, 'openspec', 'changes', 'archive', '2026-07-24-add-farewell');
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, 'oracles.md'), ARCHIVED_ORACLES, 'utf8');
+    writeFileSync(join(root, 'tests', 'farewell.test.ts'), 'says bye\n', 'utf8');
+    const approval = sealBundle(root, ['tests/farewell.test.ts'], {
+      version: 1,
+      change: 'add-farewell',
+      approved_by: 'ada@example.com',
+      approved_at: '2026-07-22T00:00:00Z',
+    });
+    writeFileSync(join(dir, 'approval.yaml'), serializeApproval(approval), 'utf8');
   }
 
   it('verify on a later change RE-RUNS every archived binding (acceptance)', async () => {
@@ -460,6 +469,102 @@ target: farewell::bye_for_a_name
   it('no archive → no `regression` check emitted (nothing to re-run)', async () => {
     const report = await verify({ root: scratch, change: CHANGE }, deps());
     expect(report.checks.some((c) => c.name === 'regression')).toBe(false);
+  });
+
+  // Issue #73: the archived test files themselves stay locked.
+  const LOCKED = 'tests/farewell.test.ts';
+  const ARCHIVED_APPROVAL = 'openspec/changes/archive/2026-07-24-add-farewell/approval.yaml';
+
+  const regressionOf = async (options: Partial<Parameters<typeof verify>[0]> = {}) => {
+    const report = await verify({ root: scratch, change: CHANGE, ...options }, deps());
+    return { report, regression: report.checks.find((c) => c.name === 'regression') };
+  };
+
+  it.each([
+    ['editing', (root: string) => writeFileSync(join(root, LOCKED), 'weakened\n')],
+    ['deleting', (root: string) => rmSync(join(root, LOCKED))],
+  ])('%s an archived test file is red even when every test passes (#73)', async (_name, tamper) => {
+    archivePriorChange(scratch);
+    tamper(scratch);
+    const { report, regression } = await regressionOf();
+    expect(report.verdict).toBe('fail');
+    expect(regression?.status).toBe('fail');
+    expect(regression?.findings.map((f) => f.id)).toEqual([LOCKED]);
+    expect(regression?.findings[0]?.message).toContain('add-farewell');
+    expect(report.checks.find((c) => c.name === 'oracles')?.status).toBe('pass');
+  });
+
+  it('the current change may re-approve the file, and only with a newer, valid seal (#73)', async () => {
+    archivePriorChange(scratch);
+    writeFileSync(join(scratch, LOCKED), 'deliberately changed\n');
+    writeApproval(scratch, [LOCKED]); // approved 2026-07-23, after the archived seal
+    expect((await regressionOf()).report.verdict).toBe('pass');
+
+    // A seal that no longer matches the disk covers nothing.
+    writeFileSync(join(scratch, LOCKED), 'changed again\n');
+    expect((await regressionOf()).regression?.status).toBe('fail');
+  });
+
+  it('a seal older than the archived approval cannot undo it (#73)', async () => {
+    writeFileSync(join(scratch, LOCKED), 'old version\n');
+    writeApproval(scratch, [LOCKED]);
+    archivePriorChange(scratch);
+    const approvalPath = join(scratch, ARCHIVED_APPROVAL);
+    writeFileSync(
+      approvalPath,
+      readFileSync(approvalPath, 'utf8').replace('2026-07-22', '2026-07-30'),
+    );
+    writeFileSync(join(scratch, LOCKED), 'old version\n');
+    const { regression } = await regressionOf();
+    expect(regression?.findings.map((f) => f.id)).toEqual([LOCKED]);
+  });
+
+  it('CI reads archived approvals from B: rewriting them in H does not help (#73)', async () => {
+    archivePriorChange(scratch);
+    const base = mkdtempSync(join(tmpdir(), 'crucible-verify-base-'));
+    try {
+      cpSync(scratch, base, { recursive: true });
+      expect((await regressionOf({ trustRoot: base })).regression?.status).toBe('pass');
+
+      writeFileSync(join(scratch, LOCKED), 'weakened\n');
+      const forged = sealBundle(scratch, [LOCKED], {
+        version: 1,
+        change: 'add-farewell',
+        approved_by: 'ada@example.com',
+        approved_at: '2026-07-31T00:00:00Z',
+      });
+      writeFileSync(join(scratch, ARCHIVED_APPROVAL), serializeApproval(forged));
+      expect(collectApprovedTests(scratch).defects).toEqual([]);
+      const { regression } = await regressionOf({ trustRoot: base });
+      expect(regression?.findings.map((f) => f.id).sort()).toEqual(
+        [ARCHIVED_APPROVAL, LOCKED].sort(),
+      );
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
+  });
+
+  it.each([
+    ['rewriting', (path: string) => writeFileSync(path, 'forged for the next PR\n')],
+    ['removing', (path: string) => rmSync(path)],
+  ])('CI refuses a PR %s an archived approval on its own (#73)', async (_name, tamper) => {
+    archivePriorChange(scratch);
+    const base = mkdtempSync(join(tmpdir(), 'crucible-verify-base-'));
+    try {
+      cpSync(scratch, base, { recursive: true });
+      tamper(join(scratch, ARCHIVED_APPROVAL));
+      const { regression } = await regressionOf({ trustRoot: base });
+      expect(regression?.findings.map((f) => f.id)).toEqual([ARCHIVED_APPROVAL]);
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
+  });
+
+  it('a missing archived approval is red, never a skip (#73)', async () => {
+    archivePriorChange(scratch);
+    rmSync(join(scratch, ARCHIVED_APPROVAL));
+    const { regression } = await regressionOf();
+    expect(regression?.findings.map((f) => f.id)).toEqual([ARCHIVED_APPROVAL]);
   });
 
   it('a red current lint short-circuits the regression run too (cheap gate first)', async () => {

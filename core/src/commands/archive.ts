@@ -24,6 +24,8 @@ export interface OpenSpecValidation {
 /** The only part of final verification archive needs to trust. */
 export interface ArchiveVerification {
   verdict: 'pass' | 'fail';
+  /** The rendered report, shown when red. Display only; `verdict` decides. */
+  detail?: string;
 }
 
 /** Injected process/time edges; the filesystem transaction stays local and testable. */
@@ -158,7 +160,7 @@ export async function archive(options: ArchiveOptions, deps: ArchiveDeps): Promi
   if (verification.verdict !== 'pass') {
     throw preconditionError(
       'VERIFY_RED',
-      `Cannot archive ${change}: final deterministic verification is red.`,
+      `Cannot archive ${change}: final deterministic verification is red.${verification.detail ? `\n${verification.detail}` : ''}`,
       `Fix the reported implementation or test failure, then re-run \`.crucible/bin/crucible verify ${change}\`.`,
     );
   }

@@ -204,9 +204,20 @@ export function oraclesCheck(results: readonly OracleResult[]): CheckResult {
  * distinguishes a broken PAST promise (a refactor that changed pinned behavior)
  * from a failing current-change oracle. Findings follow oracle input order. An
  * empty suite (nothing archived yet) is vacuously green.
+ *
+ * `violations` are approved test files of archived changes that are no longer the
+ * approved ones (issue #73). They come first: a result from an edited test is not
+ * evidence about the old promise.
  */
-export function regressionCheck(results: readonly OracleResult[]): CheckResult {
-  const findings: VerifyFinding[] = [];
+export function regressionCheck(
+  results: readonly OracleResult[],
+  violations: readonly { id: string; message: string }[] = [],
+): CheckResult {
+  const findings: VerifyFinding[] = violations.map(({ id, message }) => ({
+    check: 'regression',
+    id,
+    message,
+  }));
   for (const result of results) {
     if (result.status !== 'pass') {
       const detail = result.targets.map((t) => `${t.target}=${t.status}`).join(', ');

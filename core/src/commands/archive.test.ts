@@ -288,7 +288,10 @@ describe('archive — preconditions fail closed BEFORE any move', () => {
       archive(
         { root: scratch, change: CHANGE },
         deps(scratch, {
-          verify: async () => ({ verdict: 'fail' }),
+          verify: async () => ({
+            verdict: 'fail',
+            detail: '  [FAIL] regression\n      ✗ tests/old.test.ts: approved in greet-world',
+          }),
           syncAndArchive: async () => {
             synced = true;
           },
@@ -296,6 +299,8 @@ describe('archive — preconditions fail closed BEFORE any move', () => {
       ),
     );
     expect(err.code).toBe('VERIFY_RED');
+    // #73: the refusal says what is red, not only that something is.
+    expect(err.message).toContain('tests/old.test.ts: approved in greet-world');
     expect(synced).toBe(false);
     expect(existsSync(join(scratch, CHANGE_REL))).toBe(true);
   });

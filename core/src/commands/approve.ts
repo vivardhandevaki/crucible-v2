@@ -30,7 +30,11 @@ import { join } from 'node:path';
 import { loadOracles, type Oracle } from '../artifacts/oracles.js';
 import { loadProposal } from '../artifacts/proposal.js';
 import { lintTraceability, type ResolveFn } from '../lint/traceability.js';
-import { collectArchivedRequirementIds } from '../regression/regression.js';
+import {
+  changedApprovedTests,
+  collectApprovedTests,
+  collectArchivedRequirementIds,
+} from '../regression/regression.js';
 import {
   amendApproval,
   loadApproval,
@@ -74,7 +78,7 @@ import {
   type SurfaceStyle,
   type TestDiffFile,
 } from './approve-surface.js';
-import { isCrucibleError, preconditionError } from '../util/errors.js';
+import { invalidInputError, isCrucibleError, preconditionError } from '../util/errors.js';
 
 /** The P1 approval.yaml schema version (design §3). */
 const APPROVAL_VERSION = 1;
@@ -336,10 +340,16 @@ export async function approve(options: ApproveOptions, deps: ApproveDeps): Promi
     { change, type, decision, proposal, requirements, oracles, relpaths, reviewedFiles },
     style,
   );
-  const overview =
-    options.amend === true && existingApproval
-      ? `${renderApprovalDelta(root, existingApproval, relpaths)}\n\n${baseOverview}`
-      : baseOverview;
+  // Issue #73: sealing an edited test of an archived change replaces that older
+  // approval, so the human must be told, here and again right before the prompt.
+  const replaced = replacedApprovals(root, relpaths);
+  const overview = [
+    ...(replaced === undefined ? [] : [replaced]),
+    ...(options.amend === true && existingApproval
+      ? [renderApprovalDelta(root, existingApproval, relpaths)]
+      : []),
+    baseOverview,
+  ].join('\n\n');
 
   // ── The seal, factored so both the --yes fast path and the interactive path
   // end here. `acks` is present only on a critical seal; the ledger re-stamps on
@@ -588,10 +598,35 @@ export async function approve(options: ApproveOptions, deps: ApproveDeps): Promi
   }
 
   // Stage 3 — the seal confirm. Declining writes nothing.
+  if (replaced !== undefined) await pager(replaced);
   const confirmed = await deps.confirm();
   if (!confirmed) return declined();
 
   return doSeal();
+}
+
+/**
+ * The notice for files about to be sealed whose current bytes differ from what an
+ * archived change had approved, or `undefined` when there are none. An archived
+ * approval we cannot read fails closed: we could not tell the human what they replace.
+ */
+function replacedApprovals(root: string, relpaths: readonly string[]): string | undefined {
+  const { locks, defects } = collectApprovedTests(root);
+  if (defects.length > 0) {
+    throw invalidInputError(
+      'ARCHIVED_APPROVAL_INVALID',
+      `Cannot approve: ${defects.map((defect) => `${defect.id}: ${defect.message}`).join('; ')}.`,
+      'Restore the archived approval.yaml from Git history, then approve again.',
+    );
+  }
+  const changed = changedApprovedTests(root, locks).filter((relpath) => relpaths.includes(relpath));
+  if (changed.length === 0) return undefined;
+  return changed
+    .map(
+      (relpath) =>
+        `NOTE: this also changes a test approved in \`${locks.get(relpath)!.change}\`: ${relpath}`,
+    )
+    .join('\n');
 }
 
 /** Fail-closed guard for an interactive edge a direct core call forgot to wire. */

@@ -25,6 +25,7 @@ import {
 } from '../config/enforcement.js';
 import { verify } from './verify.js';
 import { liveVerifyDeps } from './verify.cli.js';
+import { renderReport } from '../verifyx/report.js';
 
 /** Register the real `archive` subcommand on the program. */
 export function registerArchive(program: Command): void {
@@ -53,7 +54,7 @@ function liveDeps(root: string, config: EnforcementConfig): ArchiveDeps {
     resolve: (targets) => adapter.resolve(targets),
     verify: async (change) => {
       const report = await verify({ root, change, config }, liveVerifyDeps(root, undefined));
-      return { verdict: report.verdict };
+      return { verdict: report.verdict, detail: renderReport(report) };
     },
     syncAndArchive: (change) => archiveViaOpenSpec(root, change),
   };

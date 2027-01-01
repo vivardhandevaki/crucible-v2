@@ -19,6 +19,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createAdapterClient } from '../src/adapters/client.js';
 import { loadManifest } from '../src/adapters/manifest.js';
+import { sealBundle, serializeApproval } from '../src/artifacts/approval.js';
 import type { Oracle } from '../src/artifacts/oracles.js';
 import type { OracleResult } from '../src/adapters/types.js';
 import type { ResolveFn } from '../src/lint/traceability.js';
@@ -350,6 +351,14 @@ function seedArchive(): void {
   const dir = join(scratch, 'openspec', 'changes', 'archive', '2026-07-01-add-greeting');
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'oracles.md'), ARCHIVED_ORACLE);
+  // Archiving keeps the seal (issue #73): an archived change always has an approval.
+  const approval = sealBundle(scratch, ['tests/greeting.test.ts'], {
+    version: 1,
+    change: 'add-greeting',
+    approved_by: 'ada@example.com',
+    approved_at: '2026-07-01T00:00:00Z',
+  });
+  writeFileSync(join(dir, 'approval.yaml'), serializeApproval(approval));
 }
 
 describe.skipIf(process.env['CRUCIBLE_REAL_SUBSTRATE'] === '1')(

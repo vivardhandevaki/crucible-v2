@@ -237,6 +237,7 @@ default.
 ## How Verify Executes (and Scopes)
 
 - **Wiring:** oracle bindings name their runner + target; verify hands each to the adapter that claimed that runner. Unit/regression suites need no per-test wiring — `init` records the project's standard test invocation, and the regression suite is structurally known: the accumulated oracle bindings of all archived changes.
+- **Approved tests stay approved:** `verify` also compares every archived change's approved test files with the hashes in its archived `approval.yaml` (read from the target branch in CI). An edited or missing file fails `regression`. The newest approval of a file wins, and the only way to change one is a new human approval that covers it. *(Amended, issue #73: re-running an old oracle proves nothing once its test was edited to match broken code.)*
 - **Selection:** current-change oracles always run in full, everywhere. The regression suite is scoped *locally* via the adapter's `scope` (diff → affected tests) to keep the loop fast; **CI runs the full regression suite** — "the adapter's scoping was wrong" must never be a merge path. (Scoped-on-PR + full-on-merge-queue is a later optimization, not v2.0.)
 - **The implement inner loop** is plain red-green TDD against sealed goalposts: code → `crucible verify` → read machine-parseable failures → fix → repeat to exit 0 → push. Local green is the *signal* it's ready; CI green is the *authority*.
 

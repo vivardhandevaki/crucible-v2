@@ -7,6 +7,7 @@ import { isCrucibleError } from '../src/util/errors.js';
 import type { ResolveFn, TargetResolution } from '../src/lint/traceability.js';
 import type { Oracle } from '../src/artifacts/oracles.js';
 import type { OracleResult } from '../src/adapters/types.js';
+import { sealBundle, serializeApproval } from '../src/artifacts/approval.js';
 import { FakeSubstrate } from '../src/substrate/fake.js';
 import { loadEnforcementConfig } from '../src/config/enforcement.js';
 import { readChangeType } from '../src/changetype/changetype.js';
@@ -125,6 +126,14 @@ beforeEach(() => {
   const arch = join(scratch, 'openspec', 'changes', 'archive', '2026-07-01-add-greeting');
   mkdirSync(arch, { recursive: true });
   writeFileSync(join(arch, 'oracles.md'), ARCHIVED_ORACLE);
+  // Archiving keeps the seal (issue #73): an archived change always has an approval.
+  const approval = sealBundle(scratch, ['tests/greeting.test.ts'], {
+    version: 1,
+    change: 'add-greeting',
+    approved_by: 'ada@example.com',
+    approved_at: '2026-07-01T00:00:00Z',
+  });
+  writeFileSync(join(arch, 'approval.yaml'), serializeApproval(approval), 'utf8');
   now = tickingClock();
 });
 
