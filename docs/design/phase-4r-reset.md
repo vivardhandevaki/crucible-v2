@@ -229,6 +229,15 @@ archived change's approved test files with the hashes in its archived
 Rationale: without this, a later change could break an old promise, edit its test
 to match, and be green locally and in CI.
 
+*Issue #80 amendment (say why):* a finding may carry two optional fields,
+`reason` (the test's message, or the end of a failing suite's output) and
+`location` (where the adapter says it failed).  They are printed below the
+finding, cut to 40 lines and 8,000 characters with a note, and stripped of
+terminal control codes; a suite's output is captured only to show its end when
+it fails.  Nothing decides on this text: the verdict still comes from test
+statuses and exit codes alone.  Rationale: the implement loop acts on the
+failure message, so dropping it forced a second, manual test run.
+
 The words `verify` and `ai-review` are never interchangeable:
 
 - `verify` is deterministic, credential-free, and required for merge;
